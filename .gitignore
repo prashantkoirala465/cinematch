@@ -12,10 +12,17 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
 
 # next.js
 /.next/
 /out/
+
+# Next.js regenerates this local agent guide on `next dev`
+/AGENTS.md
 
 # production
 /build
