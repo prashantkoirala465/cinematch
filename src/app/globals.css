@@ -2,56 +2,45 @@
 
 @theme {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-display: var(--font-instrument-serif), ui-serif, Georgia, "Times New Roman", serif;
 
-  --color-ink-950: #0b0b0d;
-  --color-ink-900: #111114;
-  --color-ink-850: #15151a;
-  --color-ink-800: #1b1b21;
-  --color-ink-700: #26262e;
-  --color-ink-600: #34343e;
+  /* Brand palette from cinematch-logo.svg (#FFFFFF, #12141B, #E6324B) */
+  --color-canvas: #ffffff;
+  --color-surface: #f4f4f6;
+  --color-border: #e6e6ea;
 
-  --color-mist-500: #6f6f7b;
-  --color-mist-400: #8f8f9c;
-  --color-mist-300: #b4b4bf;
-  --color-mist-200: #d5d3cc;
-  --color-mist-100: #ece9e2;
-  --color-paper: #f6f3ec;
+  --color-ink-950: #12141b;
+  --color-ink-800: #272a34;
+  --color-ink-600: #555966;
+  --color-ink-400: #868b98;
 
-  --color-ember-600: #c9922f;
-  --color-ember-500: #e7b04b;
-  --color-ember-400: #f2c96e;
+  --color-crimson-600: #c81e36;
+  --color-crimson-500: #e6324b;
+  --color-crimson-100: #fde8eb;
+  --color-crimson-50: #fff5f6;
 
-  --color-rose-500: #e4607a;
-  --color-rose-400: #ef8298;
+  --color-star-500: #e59400;
 
-  --radius-card: 28px;
-  --shadow-card: 0 40px 80px -30px rgb(0 0 0 / 0.85);
-  --shadow-lift: 0 20px 40px -20px rgb(0 0 0 / 0.9);
+  --shadow-deck: 0 14px 34px -10px rgb(18 20 27 / 0.2);
 }
 
 @layer base {
   html {
-    color-scheme: dark;
+    color-scheme: light;
     scroll-behavior: smooth;
   }
 
   body {
-    @apply bg-ink-950 font-sans text-mist-100 antialiased;
-    background-image:
-      radial-gradient(60rem 40rem at 15% -10%, rgb(231 176 75 / 0.07), transparent 60%),
-      radial-gradient(50rem 35rem at 90% 0%, rgb(228 96 122 / 0.05), transparent 55%);
-    background-repeat: no-repeat;
+    @apply bg-canvas font-sans text-ink-950 antialiased;
   }
 
   ::selection {
-    background: var(--color-ember-500);
-    color: #0b0b0d;
+    background: var(--color-crimson-500);
+    color: #ffffff;
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-ember-400);
-    outline-offset: 3px;
+    outline: 2px solid var(--color-crimson-500);
+    outline-offset: 2px;
   }
 
   h1,
@@ -65,21 +54,11 @@
   }
 }
 
-@layer components {
-  /* Fine film grain over the whole page; cheap and adds depth to flat dark surfaces. */
-  .grain::after {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    pointer-events: none;
-    content: "";
-    opacity: 0.035;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
-  }
-
-  .hairline {
-    border-color: color-mix(in oklab, var(--color-mist-100) 10%, transparent);
-  }
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,9 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CineMatch">
-  <rect width="64" height="64" rx="15" fill="#0b0b0d" />
-  <circle cx="32" cy="32" r="19" fill="none" stroke="#e7b04b" stroke-width="4" />
-  <circle cx="32" cy="32" r="5.5" fill="#e7b04b" />
-  <circle cx="32" cy="19.5" r="2.6" fill="#e7b04b" />
-  <circle cx="32" cy="44.5" r="2.6" fill="#e7b04b" />
-  <circle cx="19.5" cy="32" r="2.6" fill="#e7b04b" />
-  <circle cx="44.5" cy="32" r="2.6" fill="#e7b04b" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" role="img" aria-label="CineMatch">
+  <rect width="180" height="180" rx="40" fill="#FFFFFF" />
+  <rect x="3" y="3" width="174" height="174" rx="37" fill="none" stroke="#ECEAE3" stroke-width="4" />
+  <g transform="translate(-76 -90)">
+    <path
+      fill="#12141B"
+      fill-rule="evenodd"
+      d="M 223.5 135.1 A 73 73 0 1 0 223.5 224.9 L 201.5 207.7 A 45 45 0 1 1 201.5 152.3 Z"
+    />
+    <path
+      fill="#E6324B"
+      d="M 152 162.5 Q 152 158 155.9 160.2 L 188.1 177.8 Q 192 180 188.1 182.2 L 155.9 199.8 Q 152 202 152 197.5 Z"
+    />
+  </g>
 </svg>
