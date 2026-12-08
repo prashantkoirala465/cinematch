@@ -24,6 +24,18 @@ export function backdropUrl(path: string | null | undefined, width = "w1280"): s
   return `${IMAGE_BASE_URL}/${width}${normalizePath(path)}`;
 }
 
+export function profileUrl(path: string | null | undefined, width = "w185"): string | null {
+  if (!path) return null;
+
+  return `${IMAGE_BASE_URL}/${width}${normalizePath(path)}`;
+}
+
+export function providerLogoUrl(path: string | null | undefined, width = "w92"): string | null {
+  if (!path) return null;
+
+  return `${IMAGE_BASE_URL}/${width}${normalizePath(path)}`;
+}
+
 function normalizePath(path: string): string {
   return path.startsWith("/") ? path : `/${path}`;
 }

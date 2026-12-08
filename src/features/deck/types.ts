@@ -4,9 +4,11 @@ export type DeckMovie = {
   year: string | null;
   overview: string;
   posterUrl: string | null;
+  backdropUrl?: string | null;
   rating: number;
   voteCount: number;
   genres: string[];
+  genreIds?: number[];
   language: string;
 };
 

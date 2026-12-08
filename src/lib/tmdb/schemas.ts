@@ -54,6 +54,7 @@ export const creditsSchema = z.object({
       name: z.string(),
       character: z.string().optional().default(""),
       order: z.number().int().optional().default(0),
+      profile_path: z.string().nullable().optional(),
     }),
   ),
   crew: z.array(
@@ -62,6 +63,7 @@ export const creditsSchema = z.object({
       name: z.string(),
       job: z.string().optional().default(""),
       department: z.string().optional().default(""),
+      profile_path: z.string().nullable().optional(),
     }),
   ),
 });
