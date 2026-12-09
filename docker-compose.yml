@@ -1,0 +1,21 @@
+services:
+  db:
+    image: pgrouting/pgrouting:16-3.7-3.7
+    container_name: cinematch-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cinematch
+      POSTGRES_PASSWORD: cinematch
+      POSTGRES_DB: cinematch
+    ports:
+      - "5433:5432"
+    volumes:
+      - cinematch-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cinematch -d cinematch"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  cinematch-db:
