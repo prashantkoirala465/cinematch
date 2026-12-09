@@ -19,43 +19,48 @@ import {
 } from "@/features/deck/deck-reducer";
 import type { MatchResult } from "@/features/deck/match-session";
 import type { DeckMovie, SwipeAction } from "@/features/deck/types";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type RoomMember = {
-  user_id: string;
-  display_name: string;
+  userId: string;
+  displayName: string;
   role: string;
 };
 
-type DbMatchRow = {
-  tmdb_id: number;
+export type RoomMatchRow = {
+  tmdbId: number;
   score: number;
-  graph_cost: number;
-  bridge_nodes: string[];
+  graphCost: number;
+  bridgeNodes: string[];
 };
 
-type GraphRecommendation = {
-  tmdb_id: number;
+export type GraphRecommendation = {
+  tmdbId: number;
   title: string;
-  compatibility_score: number;
-  joint_graph_cost: number;
-  bridge_nodes: string[];
-  is_mutual_like: boolean;
+  compatibilityScore: number;
+  jointGraphCost: number;
+  bridgeNodes: string[];
+  isMutualLike: boolean;
 };
 
 type RoomMatchClientProps = {
-  roomId: string;
   code: string;
   currentUserId: string;
   currentUserName: string;
   deck: DeckMovie[];
   allMovies: DeckMovie[];
   initialMembers: RoomMember[];
-  initialMatches: DbMatchRow[];
+  initialMatches: RoomMatchRow[];
+};
+
+type SwipeResponse = {
+  matched: boolean;
+  score: number;
+  graphCost: number;
+  bridgeNodes: string[];
+  match: RoomMatchRow | null;
 };
 
 export function RoomMatchClient({
-  roomId,
   code,
   currentUserId,
   currentUserName,
@@ -68,14 +73,14 @@ export function RoomMatchClient({
   const [pending, setPending] = useState<SwipeAction | null>(null);
   const [detailsMovie, setDetailsMovie] = useState<DeckMovie | null>(null);
   const [members, setMembers] = useState<RoomMember[]>(initialMembers);
-  const [matches, setMatches] = useState<DbMatchRow[]>(initialMatches);
+  const [matches, setMatches] = useState<RoomMatchRow[]>(initialMatches);
   const [graphRecs, setGraphRecs] = useState<GraphRecommendation[]>([]);
   const [activeMatchModal, setActiveMatchModal] = useState<MatchResult | null>(null);
   const [activeBridges, setActiveBridges] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
 
   const movieMap = useMemo(() => new Map(allMovies.map((m) => [m.id, m])), [allMovies]);
-  const partner = members.find((m) => m.user_id !== currentUserId) ?? null;
+  const partner = members.find((m) => m.userId !== currentUserId) ?? null;
 
   const current = currentMovie(state);
   const exhausted = isExhausted(state);
@@ -88,16 +93,21 @@ export function RoomMatchClient({
     currentRef.current = current;
   }, [current]);
 
+  const createdMatches = useRef(new Set(initialMatches.map((match) => match.tmdbId)));
+
   const refreshGraph = useCallback(async () => {
     try {
       const res = await fetch(`/api/rooms/${code}/graph`);
       if (!res.ok) return;
-      const data = await res.json();
+      const data = (await res.json()) as {
+        ready?: boolean;
+        recommendations?: GraphRecommendation[];
+      };
       if (data.ready && Array.isArray(data.recommendations)) {
         setGraphRecs(data.recommendations);
       }
     } catch {
-      // Ignore transient network errors
+      // Ignore transient network errors.
     }
   }, [code]);
 
@@ -105,7 +115,7 @@ export function RoomMatchClient({
     let active = true;
     fetch(`/api/rooms/${code}/graph`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+      .then((data: { ready?: boolean; recommendations?: GraphRecommendation[] } | null) => {
         if (active && data?.ready && Array.isArray(data.recommendations)) {
           setGraphRecs(data.recommendations);
         }
@@ -116,53 +126,55 @@ export function RoomMatchClient({
     };
   }, [code]);
 
-  // Subscribe to Supabase Realtime updates for room members & matches
+  // Server-sent events replace the Supabase Realtime channel the room used to
+  // subscribe to. EventSource reconnects on its own if the stream drops.
   useEffect(() => {
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) return;
+    const source = new EventSource(`/api/rooms/${code}/events`);
 
-    const channel = supabase
-      .channel(`room:${roomId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "room_members", filter: `room_id=eq.${roomId}` },
-        (payload) => {
-          const member = payload.new as RoomMember;
-          if (!member?.user_id) return;
-          setMembers((prev) =>
-            prev.some((m) => m.user_id === member.user_id) ? prev : [...prev, member],
-          );
-          refreshGraph();
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "matches", filter: `room_id=eq.${roomId}` },
-        (payload) => {
-          const row = payload.new as DbMatchRow;
-          if (!row?.tmdb_id) return;
-          setMatches((prev) =>
-            prev.some((m) => m.tmdb_id === row.tmdb_id) ? prev : [row, ...prev],
-          );
-          const movie = movieMap.get(Number(row.tmdb_id));
-          if (movie) {
-            setActiveBridges(row.bridge_nodes ?? []);
-            setActiveMatchModal({
-              movie,
-              playerOneAction: "like",
-              playerTwoAction: "like",
-              matchScore: row.score,
-            });
-          }
-          refreshGraph();
-        },
-      )
-      .subscribe();
+    source.addEventListener("member.joined", (event) => {
+      try {
+        const member = JSON.parse((event as MessageEvent).data) as RoomMember;
+        if (!member?.userId) return;
+        setMembers((prev) =>
+          prev.some((existing) => existing.userId === member.userId) ? prev : [...prev, member],
+        );
+        void refreshGraph();
+      } catch {
+        // Ignore malformed events.
+      }
+    });
+
+    source.addEventListener("match.created", (event) => {
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as {
+          match: RoomMatchRow | null;
+        };
+        const row = payload.match;
+        if (!row || createdMatches.current.has(row.tmdbId)) return;
+
+        createdMatches.current.add(row.tmdbId);
+        setMatches((prev) => [row, ...prev.filter((match) => match.tmdbId !== row.tmdbId)]);
+
+        const movie = movieMap.get(row.tmdbId);
+        if (movie) {
+          setActiveBridges(row.bridgeNodes ?? []);
+          setActiveMatchModal({
+            movie,
+            playerOneAction: "like",
+            playerTwoAction: "like",
+            matchScore: row.score,
+          });
+        }
+        void refreshGraph();
+      } catch {
+        // Ignore malformed events.
+      }
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      source.close();
     };
-  }, [movieMap, refreshGraph, roomId]);
+  }, [code, movieMap, refreshGraph]);
 
   const requestSwipe = useCallback((action: SwipeAction) => {
     setPending((prev) => prev ?? action);
@@ -184,9 +196,16 @@ export function RoomMatchClient({
         });
 
         if (res.ok) {
-          const result = await res.json();
-          if (result.matched) {
-            setActiveBridges(Array.isArray(result.bridge_nodes) ? result.bridge_nodes : []);
+          const result = (await res.json()) as SwipeResponse;
+          const createdMatch = result.match;
+
+          if (result.matched && createdMatch) {
+            createdMatches.current.add(createdMatch.tmdbId);
+            setMatches((prev) => [
+              createdMatch,
+              ...prev.filter((match) => match.tmdbId !== createdMatch.tmdbId),
+            ]);
+            setActiveBridges(Array.isArray(result.bridgeNodes) ? result.bridgeNodes : []);
             setActiveMatchModal({
               movie,
               playerOneAction: "like",
@@ -194,10 +213,10 @@ export function RoomMatchClient({
               matchScore: result.score ?? 88,
             });
           }
-          refreshGraph();
+          void refreshGraph();
         }
       } catch {
-        // Keep local deck responsive even if network hiccups
+        // Keep the deck responsive even if the network hiccups.
       }
     },
     [code, refreshGraph],
@@ -268,7 +287,7 @@ export function RoomMatchClient({
               liked={shortlist}
               isDuoMode
               duoMatches={matches.flatMap((m): MatchResult[] => {
-                const mov = movieMap.get(Number(m.tmdb_id));
+                const mov = movieMap.get(m.tmdbId);
                 if (!mov) return [];
                 return [
                   {
@@ -363,7 +382,7 @@ export function RoomMatchClient({
             <Users className="size-3.5 text-crimson-500" aria-hidden="true" />
             <span>
               {currentUserName}
-              {partner ? ` + ${partner.display_name}` : " · Waiting for partner to join"}
+              {partner ? ` + ${partner.displayName}` : " · Waiting for partner to join"}
             </span>
           </div>
         </div>
@@ -377,10 +396,10 @@ export function RoomMatchClient({
           ) : (
             <ul className="mt-2 divide-y divide-border">
               {matches.map((row) => {
-                const movie = movieMap.get(Number(row.tmdb_id));
+                const movie = movieMap.get(row.tmdbId);
                 if (!movie) return null;
                 return (
-                  <li key={row.tmdb_id}>
+                  <li key={row.tmdbId}>
                     <button
                       type="button"
                       onClick={() => setDetailsMovie(movie)}
@@ -393,8 +412,8 @@ export function RoomMatchClient({
                         <p className="truncate text-sm font-semibold text-ink-950">{movie.title}</p>
                         <p className="text-xs font-medium text-crimson-500">
                           {row.score}% graph match
-                          {row.bridge_nodes?.length
-                            ? ` · via ${row.bridge_nodes.slice(0, 2).join(", ")}`
+                          {row.bridgeNodes?.length
+                            ? ` · via ${row.bridgeNodes.slice(0, 2).join(", ")}`
                             : ""}
                         </p>
                       </div>
@@ -420,17 +439,17 @@ export function RoomMatchClient({
           ) : (
             <ul className="mt-2 divide-y divide-border">
               {graphRecs.slice(0, 5).map((rec) => (
-                <li key={rec.tmdb_id} className="py-2">
+                <li key={rec.tmdbId} className="py-2">
                   <div className="flex items-baseline justify-between gap-2 text-xs">
                     <span className="truncate font-medium text-ink-950">{rec.title}</span>
                     <span className="shrink-0 font-semibold text-crimson-500">
-                      {rec.compatibility_score}%
+                      {rec.compatibilityScore}%
                     </span>
                   </div>
                   <p className="mt-0.5 text-[11px] text-ink-400">
-                    Graph cost {rec.joint_graph_cost.toFixed(2)}
-                    {rec.bridge_nodes?.length
-                      ? ` · Bridges: ${rec.bridge_nodes.slice(0, 3).join(", ")}`
+                    Graph cost {rec.jointGraphCost.toFixed(2)}
+                    {rec.bridgeNodes?.length
+                      ? ` · Bridges: ${rec.bridgeNodes.slice(0, 3).join(", ")}`
                       : ""}
                   </p>
                 </li>
@@ -448,7 +467,7 @@ export function RoomMatchClient({
         <MatchCelebrationModal
           match={activeMatchModal}
           playerOneName={currentUserName}
-          playerTwoName={partner?.display_name ?? "Partner"}
+          playerTwoName={partner?.displayName ?? "Partner"}
           bridgeNodes={activeBridges}
           onClose={() => setActiveMatchModal(null)}
         />

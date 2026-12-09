@@ -33,7 +33,6 @@ type DeckSidebarProps = {
   onCopyMatchLink: () => Promise<boolean>;
   isLinkedSession: boolean;
   isAuthenticated: boolean;
-  isSupabaseConfigured: boolean;
   activeGenreSlug?: string;
   activeLane?: string;
   onSelectMovie: (movie: DeckMovie) => void;
@@ -57,7 +56,6 @@ export function DeckSidebar({
   onCopyMatchLink,
   isLinkedSession,
   isAuthenticated,
-  isSupabaseConfigured,
   activeGenreSlug,
   activeLane,
   onSelectMovie,
@@ -233,203 +231,179 @@ export function DeckSidebar({
 
         {activeTab === "duo" ? (
           <div className="space-y-5">
-            {isSupabaseConfigured && !isAuthenticated ? (
-              <div className="space-y-4">
-                <div>
-                  <h2 className="text-sm font-semibold text-ink-950">Sign in to match live</h2>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-600">
-                    Two-player rooms require an account so both players&apos; swipes sync in real
-                    time and feed the Postgres pgRouting taste graph.
-                  </p>
-                </div>
+            <div>
+              <h2 className="text-sm font-semibold text-ink-950">Match with a friend</h2>
+              <p className="mt-1 text-xs leading-relaxed text-ink-600">
+                Sign in to host a live room both players swipe at the same time, or match on this
+                device with a link or by passing it over.
+              </p>
+            </div>
 
-                <Link
-                  href="/login?next=/?mode=duo"
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-crimson-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-crimson-600"
+            {isAuthenticated ? (
+              <div className="space-y-3 border-b border-border pb-5">
+                <h3 className="text-sm font-semibold text-ink-950">Live pgRouting room</h3>
+                <p className="text-xs leading-relaxed text-ink-600">
+                  Create a room, share the code, and both players swipe in parallel. The Postgres
+                  graph scores the films you agree on.
+                </p>
+
+                <Button
+                  variant="primary"
+                  size="md"
+                  disabled={roomLoading}
+                  onClick={handleCreateRoom}
+                  className="w-full"
                 >
-                  <LogIn className="size-4" aria-hidden="true" />
-                  Sign in for Duo Match
-                </Link>
+                  {roomLoading ? (
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Plus aria-hidden="true" />
+                  )}
+                  Create match room
+                </Button>
+
+                <form onSubmit={handleJoinRoom} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={roomCodeInput}
+                    onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
+                    placeholder="Room code (e.g. 4K92AB)"
+                    maxLength={8}
+                    className="h-9 min-w-0 flex-1 rounded-md border border-border bg-white px-2.5 text-xs font-semibold tracking-wider text-ink-950 uppercase outline-none focus:border-crimson-500"
+                  />
+                  <Button type="submit" variant="outline" size="sm" disabled={roomLoading}>
+                    Join
+                  </Button>
+                </form>
+
+                {roomError ? <p className="text-xs text-crimson-600">{roomError}</p> : null}
               </div>
             ) : (
-              <>
-                {isAuthenticated ? (
-                  <div className="space-y-3 border-b border-border pb-5">
-                    <div>
-                      <h2 className="text-sm font-semibold text-ink-950">
-                        Live pgRouting Match Room
-                      </h2>
-                      <p className="mt-1 text-xs leading-relaxed text-ink-600">
-                        Host a room and share the code so both players swipe in real time using the
-                        Postgres taste graph.
-                      </p>
-                    </div>
-
-                    <Button
-                      variant="primary"
-                      size="md"
-                      disabled={roomLoading}
-                      onClick={handleCreateRoom}
-                      className="w-full"
-                    >
-                      {roomLoading ? (
-                        <Loader2 className="animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Plus aria-hidden="true" />
-                      )}
-                      Create match room
-                    </Button>
-
-                    <form onSubmit={handleJoinRoom} className="flex gap-2">
-                      <input
-                        type="text"
-                        value={roomCodeInput}
-                        onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
-                        placeholder="Room code (e.g. 4K92AB)"
-                        maxLength={8}
-                        className="h-9 min-w-0 flex-1 rounded-md border border-border bg-white px-2.5 text-xs font-semibold tracking-wider text-ink-950 uppercase outline-none focus:border-crimson-500"
-                      />
-                      <Button type="submit" variant="outline" size="sm" disabled={roomLoading}>
-                        Join
-                      </Button>
-                    </form>
-
-                    {roomError ? <p className="text-xs text-crimson-600">{roomError}</p> : null}
-                  </div>
-                ) : (
-                  <div className="border-b border-border pb-4">
-                    <Link
-                      href="/login?next=/?mode=duo"
-                      className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-3 text-xs font-semibold text-ink-950 transition-colors hover:bg-surface"
-                    >
-                      <LogIn className="size-3.5 text-crimson-500" aria-hidden="true" />
-                      Sign in for live pgRouting rooms
-                    </Link>
-                  </div>
-                )}
-
-                {!isSupabaseConfigured ? (
-                  <>
-                    <div>
-                      <h2 className="text-sm font-semibold text-ink-950">
-                        {duoPhase === "p1"
-                          ? `${playerOneName}'s turn`
-                          : `${playerTwoName}'s turn — swipe to match`}
-                      </h2>
-                      <p className="mt-1 text-xs leading-relaxed text-ink-600">
-                        {duoPhase === "p1"
-                          ? `Swipe right on films you'd watch (${playerOneLikesCount} liked), then pass the device or share a link.`
-                          : `${playerOneName} liked ${playerOneLikesCount} film${playerOneLikesCount === 1 ? "" : "s"}. Mutual likes reveal a match.`}
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <label className="flex flex-col gap-1">
-                        <span className="text-xs font-medium text-ink-600">Player 1</span>
-                        <input
-                          type="text"
-                          value={playerOneName}
-                          onChange={(e) => onPlayerOneNameChange(e.target.value)}
-                          disabled={duoPhase === "p2" || isLinkedSession}
-                          maxLength={18}
-                          className="h-9 rounded-md border border-border bg-white px-2.5 text-sm text-ink-950 outline-none focus:border-crimson-500 disabled:bg-surface disabled:text-ink-600"
-                        />
-                      </label>
-
-                      <label className="flex flex-col gap-1">
-                        <span className="text-xs font-medium text-ink-600">Player 2</span>
-                        <input
-                          type="text"
-                          value={playerTwoName}
-                          onChange={(e) => onPlayerTwoNameChange(e.target.value)}
-                          maxLength={18}
-                          className="h-9 rounded-md border border-border bg-white px-2.5 text-sm text-ink-950 outline-none focus:border-crimson-500"
-                        />
-                      </label>
-                    </div>
-
-                    {duoPhase === "p1" ? (
-                      <div className="flex flex-col gap-2">
-                        <Button
-                          variant="primary"
-                          size="md"
-                          disabled={playerOneLikesCount === 0}
-                          onClick={onHandOffToPartner}
-                          className="w-full"
-                        >
-                          <UserCheck aria-hidden="true" />
-                          Pass to {playerTwoName || "partner"}
-                        </Button>
-
-                        <Button
-                          variant="outline"
-                          size="md"
-                          disabled={playerOneLikesCount === 0}
-                          onClick={handleCopy}
-                          className="w-full"
-                        >
-                          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-                          {copied ? "Match link copied" : "Copy match link"}
-                        </Button>
-                      </div>
-                    ) : null}
-
-                    <div className="border-t border-border pt-4">
-                      <div className="mb-2.5 flex items-center justify-between">
-                        <h3 className="text-sm font-semibold text-ink-950">
-                          Mutual matches ({duoMatches.length})
-                        </h3>
-                        {duoMatches.length >= 2 ? (
-                          <button
-                            type="button"
-                            onClick={() => pickWinner(duoMatches.map((m) => m.movie))}
-                            className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-crimson-500 hover:text-crimson-600"
-                          >
-                            <Dices className="size-3.5" aria-hidden="true" />
-                            Pick winner
-                          </button>
-                        ) : null}
-                      </div>
-
-                      {duoMatches.length === 0 ? (
-                        <p className="text-xs text-ink-400">
-                          No matches yet. Mutual likes appear here as you swipe.
-                        </p>
-                      ) : (
-                        <ul className="divide-y divide-border" aria-label="Mutual matches">
-                          {duoMatches.map((match) => (
-                            <li key={match.movie.id}>
-                              <button
-                                type="button"
-                                onClick={() => onSelectMovie(match.movie)}
-                                className="flex w-full cursor-pointer items-center gap-3 py-2.5 text-left transition-colors hover:bg-surface/60"
-                              >
-                                <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-md bg-ink-950">
-                                  <Poster
-                                    src={match.movie.posterUrl}
-                                    title={match.movie.title}
-                                    sizes="2.5rem"
-                                  />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-sm font-semibold text-ink-950">
-                                    {match.movie.title}
-                                  </p>
-                                  <p className="flex items-center gap-1 text-xs font-medium text-crimson-500">
-                                    <Sparkles className="size-3" aria-hidden="true" />
-                                    {match.matchScore}% match · {match.movie.year ?? "TBA"}
-                                  </p>
-                                </div>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  </>
-                ) : null}
-              </>
+              <Link
+                href="/login?next=/?mode=duo"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-border bg-white px-4 text-sm font-semibold text-ink-950 transition-colors hover:bg-surface"
+              >
+                <LogIn className="size-4 text-crimson-500" aria-hidden="true" />
+                Sign in for live rooms
+              </Link>
             )}
+
+            <div className="space-y-3">
+              <h2 className="text-sm font-semibold text-ink-950">
+                {duoPhase === "p1"
+                  ? `${playerOneName}'s turn`
+                  : `${playerTwoName}'s turn — swipe to match`}
+              </h2>
+              <p className="text-xs leading-relaxed text-ink-600">
+                {duoPhase === "p1"
+                  ? `Swipe right on films you'd watch (${playerOneLikesCount} liked), then pass the device or share a link.`
+                  : `${playerOneName} liked ${playerOneLikesCount} film${playerOneLikesCount === 1 ? "" : "s"}. Mutual likes reveal a match.`}
+              </p>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-ink-600">Player 1</span>
+                  <input
+                    type="text"
+                    value={playerOneName}
+                    onChange={(e) => onPlayerOneNameChange(e.target.value)}
+                    disabled={duoPhase === "p2" || isLinkedSession}
+                    maxLength={18}
+                    className="h-9 rounded-md border border-border bg-white px-2.5 text-sm text-ink-950 outline-none focus:border-crimson-500 disabled:bg-surface disabled:text-ink-600"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-ink-600">Player 2</span>
+                  <input
+                    type="text"
+                    value={playerTwoName}
+                    onChange={(e) => onPlayerTwoNameChange(e.target.value)}
+                    maxLength={18}
+                    className="h-9 rounded-md border border-border bg-white px-2.5 text-sm text-ink-950 outline-none focus:border-crimson-500"
+                  />
+                </label>
+              </div>
+
+              {duoPhase === "p1" ? (
+                <div className="flex flex-col gap-2">
+                  <Button
+                    variant="primary"
+                    size="md"
+                    disabled={playerOneLikesCount === 0}
+                    onClick={onHandOffToPartner}
+                    className="w-full"
+                  >
+                    <UserCheck aria-hidden="true" />
+                    Pass to {playerTwoName || "partner"}
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    size="md"
+                    disabled={playerOneLikesCount === 0}
+                    onClick={handleCopy}
+                    className="w-full"
+                  >
+                    {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                    {copied ? "Match link copied" : "Copy match link"}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="border-t border-border pt-4">
+              <div className="mb-2.5 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-ink-950">
+                  Mutual matches ({duoMatches.length})
+                </h3>
+                {duoMatches.length >= 2 ? (
+                  <button
+                    type="button"
+                    onClick={() => pickWinner(duoMatches.map((m) => m.movie))}
+                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-crimson-500 hover:text-crimson-600"
+                  >
+                    <Dices className="size-3.5" aria-hidden="true" />
+                    Pick winner
+                  </button>
+                ) : null}
+              </div>
+
+              {duoMatches.length === 0 ? (
+                <p className="text-xs text-ink-400">
+                  No matches yet. Mutual likes appear here as you swipe.
+                </p>
+              ) : (
+                <ul className="divide-y divide-border" aria-label="Mutual matches">
+                  {duoMatches.map((match) => (
+                    <li key={match.movie.id}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectMovie(match.movie)}
+                        className="flex w-full cursor-pointer items-center gap-3 py-2.5 text-left transition-colors hover:bg-surface/60"
+                      >
+                        <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-md bg-ink-950">
+                          <Poster
+                            src={match.movie.posterUrl}
+                            title={match.movie.title}
+                            sizes="2.5rem"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-ink-950">
+                            {match.movie.title}
+                          </p>
+                          <p className="flex items-center gap-1 text-xs font-medium text-crimson-500">
+                            <Sparkles className="size-3" aria-hidden="true" />
+                            {match.matchScore}% match · {match.movie.year ?? "TBA"}
+                          </p>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         ) : null}
 

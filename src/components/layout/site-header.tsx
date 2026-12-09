@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/api/server";
 
 import { UserMenu } from "../auth/user-menu";
 import { GitHubIcon } from "../icons/github-icon";
@@ -8,7 +8,6 @@ import { Wordmark } from "./wordmark";
 
 export async function SiteHeader() {
   const user = await getAuthenticatedUser();
-  const displayName = (user?.user_metadata?.display_name as string | undefined) ?? null;
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-white">
@@ -40,7 +39,7 @@ export async function SiteHeader() {
           >
             Duo Match
           </Link>
-          <UserMenu userEmail={user?.email ?? null} displayName={displayName} />
+          <UserMenu userEmail={user?.email ?? null} displayName={user?.displayName ?? null} />
           <a
             href="https://github.com/prashantkoirala465/cinematch"
             target="_blank"

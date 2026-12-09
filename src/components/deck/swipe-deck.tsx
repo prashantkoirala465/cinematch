@@ -35,7 +35,6 @@ type SwipeDeckProps = {
   activeGenreSlug?: string;
   activeLane?: string;
   isAuthenticated?: boolean;
-  isSupabaseConfigured?: boolean;
   userDisplayName?: string | null;
 };
 
@@ -47,7 +46,6 @@ export function SwipeDeck({
   activeGenreSlug,
   activeLane,
   isAuthenticated = false,
-  isSupabaseConfigured = false,
   userDisplayName,
 }: SwipeDeckProps) {
   const isLinkedSession = initialPartnerLikes.length > 0;
@@ -379,7 +377,6 @@ export function SwipeDeck({
         onCopyMatchLink={copyMatchLink}
         isLinkedSession={isLinkedSession}
         isAuthenticated={isAuthenticated}
-        isSupabaseConfigured={isSupabaseConfigured}
         activeGenreSlug={activeGenreSlug}
         activeLane={activeLane}
         onSelectMovie={openDetails}

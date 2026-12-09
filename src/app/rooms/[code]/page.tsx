@@ -3,11 +3,24 @@ import { notFound, redirect } from "next/navigation";
 
 import { RoomMatchClient } from "@/components/rooms/room-match-client";
 import { toDeckMovie } from "@/features/deck/mappers";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { apiFetch, getAuthenticatedUser } from "@/lib/api/server";
 import { getMoviesByIds } from "@/lib/tmdb";
 
 type RoomPageProps = {
   params: Promise<{ code: string }>;
+};
+
+type RoomState = {
+  room: {
+    id: string;
+    code: string;
+    hostId: string;
+    status: string;
+    deckTmdbIds: number[];
+  };
+  members: { userId: string; displayName: string; role: string }[];
+  mySwipes: { tmdbId: number; action: string }[];
+  matches: { tmdbId: number; score: number; graphCost: number; bridgeNodes: string[] }[];
 };
 
 export async function generateMetadata({ params }: RoomPageProps): Promise<Metadata> {
@@ -18,67 +31,44 @@ export async function generateMetadata({ params }: RoomPageProps): Promise<Metad
 export default async function RoomPage({ params }: RoomPageProps) {
   const { code } = await params;
   const normalizedCode = code.trim().toUpperCase();
+  const nextPath = `/rooms/${encodeURIComponent(normalizedCode)}`;
 
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) {
-    redirect("/login?next=/rooms/" + encodeURIComponent(normalizedCode));
-  }
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const user = await getAuthenticatedUser();
   if (!user) {
-    redirect(`/login?next=${encodeURIComponent(`/rooms/${normalizedCode}`)}`);
+    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
   }
 
-  const { data: room } = await supabase
-    .from("rooms")
-    .select("id, code, host_id, status, deck_tmdb_ids")
-    .eq("code", normalizedCode)
-    .single();
+  const join = await apiFetch(`/rooms/${encodeURIComponent(normalizedCode)}/join`, {
+    method: "POST",
+  });
 
-  if (!room) {
+  if (join.status === 404 || join.status === 410) {
     notFound();
   }
 
-  const displayName =
-    (user.user_metadata?.display_name as string | undefined) ??
-    user.email?.split("@")[0] ??
-    "Player";
+  if (!join.ok) {
+    throw new Error("Could not join this room. The matching API may be unavailable.");
+  }
 
-  await supabase.from("room_members").upsert({
-    room_id: room.id,
-    user_id: user.id,
-    role: room.host_id === user.id ? "host" : "guest",
-    display_name: displayName,
-  });
+  const stateResponse = await apiFetch(`/rooms/${encodeURIComponent(normalizedCode)}/state`);
+  if (!stateResponse.ok) {
+    notFound();
+  }
 
-  const [{ data: members }, { data: swipes }, { data: matches }, rawMovies] = await Promise.all([
-    supabase.from("room_members").select("user_id, display_name, role").eq("room_id", room.id),
-    supabase.from("room_swipes").select("tmdb_id").eq("room_id", room.id).eq("user_id", user.id),
-    supabase
-      .from("matches")
-      .select("tmdb_id, score, graph_cost, bridge_nodes")
-      .eq("room_id", room.id)
-      .order("created_at", { ascending: false }),
-    getMoviesByIds((room.deck_tmdb_ids as number[]) ?? []),
-  ]);
-
-  const allMovies = rawMovies.map(toDeckMovie);
-  const swipedIds = new Set((swipes ?? []).map((s) => Number(s.tmdb_id)));
-  const remainingDeck = allMovies.filter((m) => !swipedIds.has(m.id));
+  const state = (await stateResponse.json()) as RoomState;
+  const allMovies = (await getMoviesByIds(state.room.deckTmdbIds)).map(toDeckMovie);
+  const swipedIds = new Set(state.mySwipes.map((swipe) => swipe.tmdbId));
+  const remainingDeck = allMovies.filter((movie) => !swipedIds.has(movie.id));
 
   return (
     <RoomMatchClient
-      roomId={room.id}
-      code={room.code}
+      code={state.room.code}
       currentUserId={user.id}
-      currentUserName={displayName}
+      currentUserName={user.displayName}
       deck={remainingDeck}
       allMovies={allMovies}
-      initialMembers={members ?? []}
-      initialMatches={matches ?? []}
+      initialMembers={state.members}
+      initialMatches={state.matches}
     />
   );
 }

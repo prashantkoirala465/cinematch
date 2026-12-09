@@ -3,8 +3,7 @@ import { SwipeDeck } from "@/components/deck/swipe-deck";
 import { TrendingFilmstrip } from "@/components/deck/trending-filmstrip";
 import { parsePartnerLikesParam } from "@/features/deck/match-session";
 import { toDeckMovie } from "@/features/deck/mappers";
-import { isSupabaseConfigured } from "@/lib/env";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/api/server";
 import {
   getDiscoverDeck,
   getMoviesByIds,
@@ -51,8 +50,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   const deck = combined.map(toDeckMovie);
   const deckKey = `${activeGenre?.slug ?? activeLane}-${partnerLikes.join(",") || "solo"}`;
-  const userDisplayName =
-    (user?.user_metadata?.display_name as string | undefined) ?? user?.email?.split("@")[0] ?? null;
+  const userDisplayName = user?.displayName ?? null;
 
   return (
     <>
@@ -67,7 +65,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         activeGenreSlug={activeGenre?.slug}
         activeLane={activeLane}
         isAuthenticated={Boolean(user)}
-        isSupabaseConfigured={isSupabaseConfigured}
         userDisplayName={userDisplayName}
       />
 

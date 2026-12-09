@@ -5,8 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-
 type UserMenuProps = {
   userEmail: string | null;
   displayName: string | null;
@@ -29,12 +27,13 @@ export function UserMenu({ userEmail, displayName }: UserMenuProps) {
   }
 
   async function handleSignOut() {
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) return;
     setSigningOut(true);
-    await supabase.auth.signOut();
-    router.refresh();
-    setSigningOut(false);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.refresh();
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   const label = displayName || userEmail.split("@")[0];
