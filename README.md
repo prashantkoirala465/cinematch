@@ -42,14 +42,14 @@ by the TMDB API.
 
 ### Status
 
-| Milestone | Scope                                      | State   |
-| --------- | ------------------------------------------ | ------- |
-| M0        | Repo, CI, tooling, design system           | Done    |
-| M1        | TMDB data layer and caching                | Done    |
-| M2        | Swipe deck, shortlist, detail pages        | Done    |
-| M3        | Taste profile and explainable match scores | Planned |
-| M4        | Auth, persistence, watchlist               | Planned |
-| M5        | Rooms and realtime duo matching            | Planned |
+| Milestone | Scope                                      | State |
+| --------- | ------------------------------------------ | ----- |
+| M0        | Repo, CI, tooling, design system           | Done  |
+| M1        | TMDB data layer and caching                | Done  |
+| M2        | Swipe deck, shortlist, detail pages        | Done  |
+| M3        | Taste profile and explainable match scores | Done  |
+| M4        | Accounts, sessions and persistence         | Done  |
+| M5        | Rooms, live sync and pgRouting matching    | Done  |
 
 ## Tech stack
 
@@ -63,24 +63,33 @@ by the TMDB API.
 | Testing    | Vitest + Testing Library, Playwright for end-to-end                |
 | Quality    | ESLint, Prettier, Husky, lint-staged, commitlint                   |
 | CI         | GitHub Actions (typecheck, lint, format, unit, build, e2e)         |
-| Data       | TMDB API, server-only                                              |
-| Planned    | Supabase (Postgres, Auth, Realtime), Upstash Redis                 |
+| Data       | TMDB API, server-only; Postgres with PostGIS + pgRouting           |
+| Backend    | Node.js API (Fastify) owning accounts, sessions, rooms and matches |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  B[Browser] --> N[Next.js App Router]
+  B[Browser] -->|fetch · cookie| N[Next.js App Router]
   N -->|server-only fetch<br/>cache tags · retries| T[TMDB API]
   N -.->|no credentials| F[Bundled fixtures]
-  N -->|RSC payload| B
+  N -->|REST + SSE<br/>session cookie| A[Node API<br/>Fastify]
+  A --> P[(Postgres<br/>PostGIS + pgRouting)]
   B --> D[Deck<br/>Motion + pure reducer]
 ```
 
 ```
+server/                  # standalone Node API
+├── migrations/          # schema, graph helpers and pgRouting functions
+└── src/
+    ├── auth/            # scrypt passwords, opaque sessions, cookies
+    ├── rooms/           # create, join, swipe, graph, SSE stream
+    └── db.ts            # pg pool
 src/
 ├── app/                 # routes, layout, loading and error boundaries
+│   ├── api/             # same-origin proxy to the Node API
 │   ├── movie/[id]/      # film detail route with JSON-LD
+│   ├── rooms/[code]/    # live two-player room
 │   └── page.tsx         # discovery deck
 ├── components/
 │   ├── deck/            # swipe card, deck, dialog, shortlist
@@ -88,6 +97,7 @@ src/
 │   └── ui/              # design primitives
 ├── features/deck/       # types, mappers, pure reducer
 └── lib/
+    ├── api/             # server-side API client and proxy
     ├── tmdb/            # client, schemas, caching, fixtures
     └── env.ts           # validated environment
 ```
@@ -104,11 +114,23 @@ Requires Node.js 22 or newer.
 git clone https://github.com/prashantkoirala465/cinematch.git
 cd cinematch
 npm ci
+
+# 1. Postgres with PostGIS + pgRouting
+npm run db:up
+npm run db:migrate
+
+# 2. Node API on :4000
+npm --prefix server ci
+npm run api:dev
+
+# 3. Next.js on :3000 (separate terminal)
 cp .env.example .env.local
 npm run dev
 ```
 
-Open <http://localhost:3000>.
+Open <http://localhost:3000>. The database is exposed on port `5433` so it does
+not collide with a local Postgres; the API reads `DATABASE_URL` from
+`server/.env` (see `server/.env.example`).
 
 ### TMDB credentials
 
@@ -125,22 +147,27 @@ so you can work on the interface offline.
 
 ## Scripts
 
-| Command             | Purpose                       |
-| ------------------- | ----------------------------- |
-| `npm run dev`       | Start the development server  |
-| `npm run build`     | Production build              |
-| `npm run typecheck` | TypeScript, no emit           |
-| `npm run lint`      | ESLint                        |
-| `npm run format`    | Prettier write                |
-| `npm run test`      | Unit tests (Vitest)           |
-| `npm run test:e2e`  | End-to-end tests (Playwright) |
+| Command              | Purpose                       |
+| -------------------- | ----------------------------- |
+| `npm run dev`        | Start the development server  |
+| `npm run build`      | Production build              |
+| `npm run typecheck`  | TypeScript, no emit           |
+| `npm run lint`       | ESLint                        |
+| `npm run format`     | Prettier write                |
+| `npm run test`       | Unit tests (Vitest)           |
+| `npm run test:e2e`   | End-to-end tests (Playwright) |
+| `npm run api:dev`    | Node API in watch mode        |
+| `npm run api:test`   | API unit tests                |
+| `npm run db:up`      | Start Postgres in Docker      |
+| `npm run db:migrate` | Apply SQL migrations          |
 
 ## Testing
 
 - **Unit** — deck reducer, swipe/undo limits, shuffle invariants, TMDB schema
   parsing and image URL construction.
 - **End-to-end** — swiping, undo, details dialog, genre filtering, film pages and
-  the not-found path, on desktop and mobile Chromium.
+  the not-found path, plus sign-up, room creation and a real two-player match,
+  on desktop and mobile Chromium.
 
 Both suites run in CI; end-to-end tests execute against a production build.
 
@@ -150,7 +177,7 @@ Architecture Decision Records live in [`docs/adr`](docs/adr):
 
 - [0001 — Server-first TMDB access](docs/adr/0001-server-first-tmdb-access.md)
 - [0002 — Deck state in a pure reducer](docs/adr/0002-deck-state-in-a-pure-reducer.md)
-- [0003 — Supabase as the backend](docs/adr/0003-supabase-backend.md)
+- [0003 — Node API with Postgres and pgRouting](docs/adr/0003-node-api-backend.md)
 - [0004 — Fixture catalogue for offline development](docs/adr/0004-fixture-catalogue.md)
 
 The product roadmap lives in [`docs/PRODUCT_PLAN.md`](docs/PRODUCT_PLAN.md).

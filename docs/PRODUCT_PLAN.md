@@ -14,11 +14,11 @@ two people on what they both want to watch.**
 
 Three modes, in order of delivery:
 
-| Mode  | Who            | Value                                             |
-| ----- | -------------- | ------------------------------------------------- |
-| Solo  | One person     | Builds a taste profile and a shortlist            |
-| Duo   | Two people     | Simultaneous private swiping and an instant match |
-| Group | Three to eight | Consensus deck scored for the whole group         |
+| Mode  | Who            | Value                                                    |
+| ----- | -------------- | -------------------------------------------------------- |
+| Solo  | One person     | Builds a taste profile and a shortlist                   |
+| Duo   | Two people     | Accounts, a room code, live swiping and an instant match |
+| Group | Three to eight | Consensus deck scored for the whole group                |
 
 Solo mode is the cold-start mechanism. Pair matching is only as good as the taste
 signal each person has already produced, so the solo deck ships first.
@@ -39,45 +39,41 @@ fallback for offline development.
 Gesture and keyboard swiping, undo budget, shortlist, genre filters, details
 dialog, film detail pages with streaming providers and JSON-LD.
 
-### M3 — Taste engine
+### M3 — Taste profile and card scores (done)
 
-- Onboarding calibration: pick five films you love to seed the profile.
-- Affinity vectors: 19 TMDB genres, ~200 keywords, director and lead cast, decade
-  buckets, plus constraints (runtime, minimum rating, language).
-- Update rule per swipe: `v ← (1 − α)v + α · w · onehot`, with `α = 0.08` and
-  weights `pass −0.5`, `like +1`, `must-watch +2`.
-- **Pair score** = `0.40 · genre cosine + 0.20 · keyword Jaccard + 0.15 · people
-overlap + 0.10 · decade affinity + 0.15 · runtime and rating fit`.
-- Explainability is mandatory: return the top three contributing factors so the
-  UI can say _"92% — you both love science fiction and Denis Villeneuve, you
-  disagree on horror."_
-- Candidate generation uses `/discover/movie` seeded from the strongest genres
-  and excludes strongly disliked ones.
+Genre affinity from likes and passes, preferred era, average liked rating, and a
+per-card match score with a one-line explanation. All of it is derived in the
+browser from the swipe history, so it needs no round trip.
 
-### M4 — Accounts and persistence
+### M4 — Accounts and persistence (done)
 
-Email OTP and OAuth, guest sessions upgraded on sign-in, interactions and taste
-snapshots persisted, watchlist, data export and account deletion.
+Email and password accounts with `scrypt` hashes, opaque session cookies stored
+as hashes in Postgres, profile display names, and every room swipe persisted.
 
-### M5 — Rooms and realtime matching
+### M5 — Rooms and realtime matching (done)
 
-- Six-character room codes, expiring rooms, up to eight members.
-- Simultaneous private swiping on one seeded deck; matches reveal instantly.
-- Presence, live progress, rejoin on refresh.
-- Group aggregation for three or more: `average score − λ · variance`, which
-  avoids the classic least-misery outcome where nobody is happy.
+- Six-character room codes that expire after 24 hours.
+- Host and guest membership; a seeded deck both players swipe in parallel.
+- Swipes upsert on `(room_id, user_id, tmdb_id)`, so reconnects cannot
+  double-count.
+- pgRouting scores the pair across genres, cast and era, and mutual likes create
+  a persisted match with its graph cost and bridge labels.
+- Server-sent events push partner joins and new matches to the other browser.
+- Dashboard grid of matches, graph recommendations and shortest-path explanations.
 
-### M6 — Sharing and polish
+### M6 — Sharing and group matching
 
 Open Graph match cards, installable PWA with an offline deck, push notification
-on match, Lighthouse budgets, accessibility audit.
+on match, Lighthouse budgets, accessibility audit. Group consensus for three or
+more people: `average score − λ · variance`, which avoids the least-misery
+outcome where nobody is happy.
 
 ### M7 — Stretch
 
 Mood decks, blind-date mode (poster hidden until a match), double-feature
 pairing, rewatch roulette, public taste profiles, Discord bot, localisation.
 
-## 4. Data model (M4+)
+## 4. Data model
 
 ```sql
 users          (id, handle, display_name, avatar_url, created_at)
@@ -98,25 +94,29 @@ matches        (id, room_id NULL, user_a, user_b NULL, tmdb_id, score,
 watchlist      (user_id, tmdb_id, matched_with NULL, provider, added_at)
 ```
 
-Indexes: `interactions(user_id, action)`, `room_swipes(room_id, tmdb_id)`, GIN on
-`movies.genres`. Row Level Security on every table holding user data, with a
-policy test per table.
+Indexes: `room_swipes(room_id, tmdb_id)`, `graph_edges(source)`,
+`graph_edges(target)`, GIN on `movies.genres`. Membership is enforced by the API
+rather than Row Level Security, because the Node service owns every query.
 
 ## 5. API surface
 
-| Method | Path                      | Purpose                       |
-| ------ | ------------------------- | ----------------------------- |
-| GET    | `/api/movies/discover`    | Filtered candidate deck       |
-| GET    | `/api/movies/[id]`        | Normalised film detail        |
-| POST   | `/api/interactions`       | Persist a solo swipe          |
-| POST   | `/api/rooms`              | Create a room                 |
-| POST   | `/api/rooms/[code]/join`  | Join a room                   |
-| GET    | `/api/rooms/[code]/state` | Snapshot for reconnects       |
-| POST   | `/api/rooms/[code]/swipe` | Idempotent room swipe         |
-| GET    | `/api/me/taste`           | Taste profile and explanation |
+The API lives in `server/` and is proxied by same-origin Next route handlers so
+browser cookies stay first-party.
 
-Mutations that are purely user-driven use server actions; the realtime room path
-uses route handlers so it can be rate-limited and validated independently.
+| Method | Path                  | Purpose                             |
+| ------ | --------------------- | ----------------------------------- |
+| POST   | `/auth/register`      | Create an account and a session     |
+| POST   | `/auth/login`         | Start a session                     |
+| POST   | `/auth/logout`        | Revoke the current session          |
+| GET    | `/auth/me`            | Current user                        |
+| POST   | `/rooms`              | Create a room from a TMDB deck      |
+| POST   | `/rooms/:code/join`   | Join a room as host or guest        |
+| GET    | `/rooms/:code/state`  | Members, my swipes and matches      |
+| POST   | `/rooms/:code/swipe`  | Idempotent swipe, returns the match |
+| GET    | `/rooms/:code/graph`  | pgRouting compatibility and bridges |
+| GET    | `/rooms/:code/events` | Server-sent member and match events |
+
+TMDB reads stay in Next.js; the API only stores the normalised films it is given.
 
 ## 6. Non-functional requirements
 
@@ -125,7 +125,8 @@ uses route handlers so it can be rate-limited and validated independently.
 - **Accessibility:** WCAG 2.2 AA. Full keyboard path, live-region announcements,
   reduced-motion support, focus management in dialogs.
 - **Security:** TMDB token server-only, Zod at every boundary, rate limiting on
-  room joins and swipes, RLS on user tables.
+  auth endpoints, scrypt password hashes, hashed session tokens, membership
+  checks on every room route.
 - **Privacy:** export and deletion endpoints from the first persisted milestone,
   not retrofitted before launch.
 - **Observability:** structured logs, Sentry for exceptions, product analytics for
