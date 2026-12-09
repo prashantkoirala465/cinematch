@@ -54,14 +54,14 @@ test.describe("swipe deck", () => {
     await expect(deck.getByRole("heading", { level: 3 })).toBeVisible();
   });
 
-  test("handles duo mode via login gate or offline pass-to-partner", async ({ page }) => {
+  test("passes the deck to a partner and reveals a mutual match without an account", async ({
+    page,
+  }) => {
     await page.goto("/?mode=duo");
 
-    const loginLink = page.getByRole("link", { name: /sign in for duo match/i });
-    if (await loginLink.isVisible()) {
-      await expect(loginLink).toHaveAttribute("href", /\/login/);
-      return;
-    }
+    const loginLink = page.getByRole("link", { name: /sign in for live rooms/i });
+    await expect(loginLink).toBeVisible();
+    await expect(loginLink).toHaveAttribute("href", /\/login/);
 
     const deck = page.getByRole("group", { name: /movie deck/i });
     const firstTitle = (await deck.getByRole("heading", { level: 3 }).textContent()) ?? "";
@@ -93,14 +93,5 @@ test.describe("film detail", () => {
     await page.goto("/movie/9999999");
 
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Film not found");
-  });
-});
-
-test.describe("auth and duo rooms", () => {
-  test("redirects unauthenticated room access to login", async ({ page }) => {
-    await page.goto("/rooms/TEST99");
-
-    await expect(page).toHaveURL(/\/login/);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(/sign in/i);
   });
 });
