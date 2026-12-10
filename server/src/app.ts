@@ -7,6 +7,7 @@ import { ZodError } from "zod";
 import { registerAuthRoutes } from "./auth/routes.js";
 import { config } from "./config.js";
 import { isHttpError } from "./errors.js";
+import { registerInteractionRoutes } from "./interactions/routes.js";
 import { registerRoomRoutes } from "./rooms/routes.js";
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -33,6 +34,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   app.get("/health", async () => ({ ok: true }));
 
   await registerAuthRoutes(app);
+  await registerInteractionRoutes(app);
   await registerRoomRoutes(app);
 
   app.setErrorHandler((error, request, reply) => {
