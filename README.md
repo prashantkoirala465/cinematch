@@ -14,13 +14,15 @@
 
 ## What this is
 
-CineMatch is a movie night decision tool. You swipe through a deck of films, keep
-the ones you would actually watch, and open a film's page to check runtime, cast
-and where it is streaming.
+CineMatch is a movie night decision tool. You sign in, swipe through a deck of
+films, keep the ones you would actually watch, and open a film's page to check
+runtime, cast and where it is streaming. When you want to decide with someone
+else, you start a room and swipe the same deck together; a film you both like
+becomes a match.
 
-The first milestone ships a complete solo experience: a gesture-driven deck,
-keyboard controls, undo, a shortlist, genre filters and film detail pages backed
-by the TMDB API.
+Every swipe is stored against your account, so your shortlist and taste profile
+survive a refresh. There is no signed-out or pass-the-phone deck: matching is
+between two real accounts.
 
 ## Features
 
@@ -30,9 +32,11 @@ by the TMDB API.
   `Enter` details. Every action has a labelled button equivalent.
 - **Undo with a budget** — three rewinds per session, so a mis-swipe is cheap but
   not free.
-- **Shortlist** — liked films stay visible under the deck and reopen in the
-  details dialog.
+- **Shortlist** — liked films are saved to your account and stay visible after a
+  reload or on another device.
 - **Genre filters** — shareable URLs (`/?genre=sci-fi`) that reseed the deck.
+- **Two-player rooms** — start a room, share the six-character code, or join an
+  open room from the Match panel. A mutual like becomes a live match.
 - **Film detail pages** — synopsis, runtime, rating, director, cast, streaming
   providers, trailer, and `Movie` JSON-LD.
 - **Accessible by default** — live-region announcements, focus-visible styles,
@@ -83,6 +87,7 @@ server/                  # standalone Node API
 ├── migrations/          # schema, graph helpers and pgRouting functions
 └── src/
     ├── auth/            # scrypt passwords, opaque sessions, cookies
+    ├── interactions/    # per-account solo swipes and undo
     ├── rooms/           # create, join, swipe, graph, SSE stream
     └── db.ts            # pg pool
 src/
@@ -163,11 +168,11 @@ so you can work on the interface offline.
 
 ## Testing
 
-- **Unit** — deck reducer, swipe/undo limits, shuffle invariants, TMDB schema
-  parsing and image URL construction.
-- **End-to-end** — swiping, undo, details dialog, genre filtering, film pages and
-  the not-found path, plus sign-up, room creation and a real two-player match,
-  on desktop and mobile Chromium.
+- **Unit** — deck reducer, swipe/undo limits, saved-history boundaries, shuffle
+  invariants, TMDB schema parsing and image URL construction.
+- **End-to-end** — sign-in redirects, swiping, undo, persisted shortlist, details
+  dialog, genre filtering, film pages and the not-found path, plus room creation,
+  the open-room list and a real two-player match, on desktop and mobile Chromium.
 
 Both suites run in CI; end-to-end tests execute against a production build.
 

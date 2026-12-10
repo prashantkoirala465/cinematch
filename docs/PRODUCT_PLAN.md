@@ -12,16 +12,20 @@ one person choose or produce a list nobody agrees on.
 **A swipe deck that turns film discovery into a two-minute decision, then matches
 two people on what they both want to watch.**
 
-Three modes, in order of delivery:
+Every session starts with an account. A signed-in player swipes a solo deck that
+feeds their shortlist and taste profile, then opens a room with one other person
+when they want to decide together. There is no signed-out or pass-the-phone mode:
+matching only means anything when both sides have a real identity behind them.
 
-| Mode  | Who            | Value                                                    |
-| ----- | -------------- | -------------------------------------------------------- |
-| Solo  | One person     | Builds a taste profile and a shortlist                   |
-| Duo   | Two people     | Accounts, a room code, live swiping and an instant match |
-| Group | Three to eight | Consensus deck scored for the whole group                |
+| Stage | Who        | Value                                                        |
+| ----- | ---------- | ------------------------------------------------------------ |
+| Solo  | One person | Persisted shortlist and taste profile, per account           |
+| Match | Two people | Room code or open-room list, live swiping, instant match     |
+| Group | Three-plus | Consensus deck scored for the whole group (future milestone) |
 
-Solo mode is the cold-start mechanism. Pair matching is only as good as the taste
-signal each person has already produced, so the solo deck ships first.
+Solo swiping is the cold-start mechanism. Pair matching is only as good as the
+taste signal each person has already produced, so the solo deck is the entry
+point and every room builds on the same graph.
 
 ## 3. Scope by milestone
 
@@ -49,10 +53,18 @@ browser from the swipe history, so it needs no round trip.
 
 Email and password accounts with `scrypt` hashes, opaque session cookies stored
 as hashes in Postgres, profile display names, and every room swipe persisted.
+The app is gated behind an account: signed-out visitors are sent to sign in, and
+solo swipes are stored per user so the shortlist and taste profile survive a
+refresh and feed the matching graph.
 
 ### M5 — Rooms and realtime matching (done)
 
 - Six-character room codes that expire after 24 hours.
+- Rooms hold exactly two players. Re-opening your own room is idempotent; a
+  third person gets a clear "room is full" response instead of joining a group
+  call by accident.
+- The Match panel lists the rooms you are already in and the open rooms waiting
+  for a partner, so a match can start from either side.
 - Host and guest membership; a seeded deck both players swipe in parallel.
 - Swipes upsert on `(room_id, user_id, tmdb_id)`, so reconnects cannot
   double-count.
@@ -109,6 +121,10 @@ browser cookies stay first-party.
 | POST   | `/auth/login`         | Start a session                     |
 | POST   | `/auth/logout`        | Revoke the current session          |
 | GET    | `/auth/me`            | Current user                        |
+| GET    | `/interactions`       | My solo swipe history with metadata |
+| POST   | `/interactions`       | Record a solo swipe                 |
+| DELETE | `/interactions/:id`   | Undo a solo swipe                   |
+| GET    | `/rooms`              | Open rooms and my active rooms      |
 | POST   | `/rooms`              | Create a room from a TMDB deck      |
 | POST   | `/rooms/:code/join`   | Join a room as host or guest        |
 | GET    | `/rooms/:code/state`  | Members, my swipes and matches      |
