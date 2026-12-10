@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 type AuthMode = "signin" | "signup";
 
-export function LoginForm({ nextPath = "/?mode=duo" }: { nextPath?: string }) {
+export function LoginForm({ nextPath = "/" }: { nextPath?: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<AuthMode>("signin");
   const [email, setEmail] = useState("");
@@ -56,7 +56,7 @@ export function LoginForm({ nextPath = "/?mode=duo" }: { nextPath?: string }) {
         {mode === "signup" ? "Create your account" : "Sign in to CineMatch"}
       </h1>
       <p className="mt-1.5 text-sm text-ink-600">
-        Required to host or join live two-player rooms and keep your taste graph.
+        Sign in to build your shortlist, keep your taste profile and match films with someone.
       </p>
 
       <div className="mt-5 grid grid-cols-2 border-b border-border">

@@ -46,13 +46,12 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
 }
 
 export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> {
-  try {
-    const response = await apiFetch("/auth/me");
-    if (!response.ok) return null;
+  const response = await apiFetch("/auth/me");
+  if (!response.ok) return null;
 
-    const data = (await response.json()) as { user: AuthenticatedUser | null };
-    return data.user ?? null;
-  } catch {
-    return null;
-  }
+  const data = (await response.json().catch(() => ({}))) as {
+    user: AuthenticatedUser | null;
+  };
+
+  return data.user ?? null;
 }

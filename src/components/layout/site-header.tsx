@@ -34,10 +34,10 @@ export async function SiteHeader() {
             In Theatres
           </Link>
           <Link
-            href="/?mode=duo"
+            href={user ? "/?tab=match" : `/login?next=${encodeURIComponent("/?tab=match")}`}
             className="inline-flex items-center rounded-md bg-crimson-500 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-crimson-600 sm:text-sm"
           >
-            Duo Match
+            Match
           </Link>
           <UserMenu userEmail={user?.email ?? null} displayName={user?.displayName ?? null} />
           <a

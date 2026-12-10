@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 type GenreChipsProps = {
   activeSlug?: string;
   activeLane?: DiscoverLane;
-  mode?: "solo" | "duo";
 };
 
 const LANES: { id: DiscoverLane; label: string }[] = [
@@ -16,12 +15,11 @@ const LANES: { id: DiscoverLane; label: string }[] = [
   { id: "top_rated", label: "Top rated" },
 ];
 
-export function GenreChips({ activeSlug, activeLane = "popular", mode }: GenreChipsProps) {
+export function GenreChips({ activeSlug, activeLane = "popular" }: GenreChipsProps) {
   function buildHref({ slug, lane }: { slug?: string; lane?: DiscoverLane }) {
     const params = new URLSearchParams();
     if (slug) params.set("genre", slug);
     if (lane && lane !== "popular") params.set("lane", lane);
-    if (mode === "duo") params.set("mode", "duo");
     const query = params.toString();
     return query ? `/?${query}` : "/";
   }

@@ -1,4 +1,4 @@
-import type { DeckMovie, DeckState, DeckStats, SwipeAction } from "./types";
+import type { DeckMovie, DeckState, DeckStats, SwipeAction, SwipeRecord } from "./types";
 
 export const DEFAULT_UNDO_LIMIT = 3;
 
@@ -7,12 +7,13 @@ export type DeckAction =
   | { type: "undo" }
   | { type: "reset"; movies: DeckMovie[] };
 
-export function createDeckState(movies: DeckMovie[]): DeckState {
+export function createDeckState(movies: DeckMovie[], history: SwipeRecord[] = []): DeckState {
   return {
     movies,
     cursor: 0,
-    history: [],
+    history,
     undosLeft: DEFAULT_UNDO_LIMIT,
+    swipesThisSession: 0,
   };
 }
 
@@ -26,17 +27,19 @@ export function deckReducer(state: DeckState, action: DeckAction): DeckState {
         ...state,
         cursor: state.cursor + 1,
         history: [...state.history, { movie, action: action.action }],
+        swipesThisSession: state.swipesThisSession + 1,
       };
     }
 
     case "undo": {
-      if (state.undosLeft === 0 || state.history.length === 0) return state;
+      if (state.undosLeft === 0 || state.swipesThisSession === 0) return state;
 
       return {
         ...state,
         cursor: state.cursor - 1,
         history: state.history.slice(0, -1),
         undosLeft: state.undosLeft - 1,
+        swipesThisSession: state.swipesThisSession - 1,
       };
     }
 

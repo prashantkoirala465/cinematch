@@ -80,6 +80,23 @@ describe("deckReducer", () => {
     expect(state.cursor).toBe(1);
   });
 
+  it("keeps saved history without letting undo cross into a previous session", () => {
+    const state = createDeckState(films, [{ movie: films[0]!, action: "like" }]);
+
+    expect(state.history).toHaveLength(1);
+    expect(state.swipesThisSession).toBe(0);
+
+    const undone = deckReducer(state, { type: "undo" });
+    expect(undone).toBe(state);
+
+    const swiped = deckReducer(state, { type: "swipe", action: "pass" });
+    const restored = deckReducer(swiped, { type: "undo" });
+
+    expect(restored.cursor).toBe(0);
+    expect(restored.history).toHaveLength(1);
+    expect(restored.history[0]?.movie.id).toBe(1);
+  });
+
   it("never moves the cursor below zero", () => {
     const state = deckReducer(createDeckState(films), { type: "undo" });
 

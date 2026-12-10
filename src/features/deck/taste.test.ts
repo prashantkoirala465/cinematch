@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { computeDuoMatchScore, encodeMatchLink, parsePartnerLikesParam } from "./match-session";
 import { buildTasteProfile, scoreMovieForTaste } from "./taste";
 import type { DeckMovie } from "./types";
 
@@ -42,30 +41,5 @@ describe("buildTasteProfile & scoreMovieForTaste", () => {
   it("returns null score before any likes exist", () => {
     const profile = buildTasteProfile([{ movie: makeMovie(1, ["Drama"]), action: "pass" }]);
     expect(scoreMovieForTaste(makeMovie(2, ["Drama"]), profile)).toBeNull();
-  });
-});
-
-describe("match-session helpers", () => {
-  it("encodes and parses partner match links cleanly", () => {
-    const link = encodeMatchLink({
-      origin: "http://localhost:3000",
-      playerName: "Alex",
-      likedIds: [693134, 157336, 496243],
-      genreSlug: "sci-fi",
-    });
-
-    const parsedUrl = new URL(link);
-    expect(parsedUrl.searchParams.get("p1")).toBe("Alex");
-    expect(parsedUrl.searchParams.get("genre")).toBe("sci-fi");
-    expect(parsePartnerLikesParam(parsedUrl.searchParams.get("likes") ?? undefined)).toEqual([
-      693134, 157336, 496243,
-    ]);
-  });
-
-  it("computes higher match scores when both players superlike", () => {
-    const normal = computeDuoMatchScore("like", "like", 7.5);
-    const doubleSuper = computeDuoMatchScore("superlike", "superlike", 8.5);
-    expect(doubleSuper).toBeGreaterThan(normal);
-    expect(doubleSuper).toBeLessThanOrEqual(99);
   });
 });

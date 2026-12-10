@@ -14,7 +14,7 @@ type LoginPageProps = {
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const { next } = await searchParams;
-  const safeNext = next && next.startsWith("/") ? next : "/?mode=duo";
+  const safeNext = next && next.startsWith("/") ? next : "/";
   const user = await getAuthenticatedUser();
 
   if (user) {

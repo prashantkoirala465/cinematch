@@ -1,71 +1,120 @@
+import { redirect } from "next/navigation";
+
 import { GenreChips } from "@/components/deck/genre-chips";
 import { SwipeDeck } from "@/components/deck/swipe-deck";
 import { TrendingFilmstrip } from "@/components/deck/trending-filmstrip";
-import { parsePartnerLikesParam } from "@/features/deck/match-session";
 import { toDeckMovie } from "@/features/deck/mappers";
-import { getAuthenticatedUser } from "@/lib/api/server";
+import type { DeckMovie, SwipeAction, SwipeRecord } from "@/features/deck/types";
+import { apiFetch, getAuthenticatedUser } from "@/lib/api/server";
 import {
   getDiscoverDeck,
-  getMoviesByIds,
   getTrendingShowcase,
   resolveGenreSlug,
   type DiscoverLane,
 } from "@/lib/tmdb";
+import { backdropUrl, posterUrl } from "@/lib/tmdb/images";
 
 type HomePageProps = {
   searchParams: Promise<{
     genre?: string;
     lane?: string;
-    mode?: string;
-    p1?: string;
-    likes?: string;
+    tab?: string;
+    page?: string;
   }>;
 };
 
+type InteractionRecord = {
+  tmdbId: number;
+  action: SwipeAction;
+  title: string;
+  year: string | null;
+  posterPath: string | null;
+  backdropPath: string | null;
+  overview: string;
+  rating: number;
+  voteCount: number;
+  genres: string[];
+  language: string;
+  updatedAt: string;
+};
+
 const VALID_LANES = new Set<DiscoverLane>(["popular", "trending", "now_playing", "top_rated"]);
+const VALID_TABS = new Set(["shortlist", "match", "taste"]);
+
+function interactionToDeckMovie(interaction: InteractionRecord): DeckMovie {
+  return {
+    id: interaction.tmdbId,
+    title: interaction.title,
+    year: interaction.year,
+    overview: interaction.overview,
+    posterUrl: posterUrl(interaction.posterPath),
+    backdropUrl: backdropUrl(interaction.backdropPath),
+    rating: interaction.rating,
+    voteCount: interaction.voteCount,
+    genres: interaction.genres,
+    language: interaction.language,
+  };
+}
 
 export default async function HomePage({ searchParams }: HomePageProps) {
-  const { genre, lane, mode, p1, likes } = await searchParams;
+  const params = await searchParams;
+  const { genre, lane, tab, page } = params;
 
   const activeGenre = resolveGenreSlug(genre);
   const activeLane: DiscoverLane = VALID_LANES.has(lane as DiscoverLane)
     ? (lane as DiscoverLane)
     : "popular";
-  const partnerLikes = parsePartnerLikesParam(likes);
-  const initialMode = mode === "duo" || partnerLikes.length > 0 ? "duo" : "solo";
+  const parsedPage = Number(page);
+  const activePage =
+    Number.isInteger(parsedPage) && parsedPage > 0 && parsedPage <= 500 ? parsedPage : 1;
+  const initialTab = tab && VALID_TABS.has(tab) ? tab : "shortlist";
 
-  const [discoverMovies, partnerMovies, showcase, user] = await Promise.all([
-    getDiscoverDeck({ genreId: activeGenre?.id, lane: activeLane }),
-    partnerLikes.length > 0 ? getMoviesByIds(partnerLikes) : Promise.resolve([]),
+  const nextParams = new URLSearchParams();
+  if (genre) nextParams.set("genre", genre);
+  if (lane) nextParams.set("lane", lane);
+  if (tab) nextParams.set("tab", tab);
+  if (page) nextParams.set("page", page);
+  const nextPath = nextParams.size > 0 ? `/?${nextParams.toString()}` : "/";
+
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  }
+
+  const [discoverMovies, showcase, interactionsResponse] = await Promise.all([
+    getDiscoverDeck({ genreId: activeGenre?.id, lane: activeLane, page: activePage }),
     getTrendingShowcase(),
-    getAuthenticatedUser(),
+    apiFetch(`/interactions`),
   ]);
 
-  const seen = new Set<number>();
-  const combined = [...partnerMovies, ...discoverMovies].filter((movie) => {
-    if (seen.has(movie.id)) return false;
-    seen.add(movie.id);
-    return true;
-  });
+  const interactionsPayload = interactionsResponse.ok
+    ? ((await interactionsResponse.json().catch(() => ({}))) as {
+        interactions?: InteractionRecord[];
+      })
+    : {};
 
-  const deck = combined.map(toDeckMovie);
-  const deckKey = `${activeGenre?.slug ?? activeLane}-${partnerLikes.join(",") || "solo"}`;
-  const userDisplayName = user?.displayName ?? null;
+  const interactions = interactionsPayload.interactions ?? [];
+  const history: SwipeRecord[] = [...interactions].reverse().map((interaction) => ({
+    movie: interactionToDeckMovie(interaction),
+    action: interaction.action,
+  }));
+  const swipedIds = new Set(interactions.map((interaction) => interaction.tmdbId));
+
+  const deck = discoverMovies.map(toDeckMovie).filter((movie) => !swipedIds.has(movie.id));
+  const deckKey = `${activeGenre?.slug ?? activeLane}-${activePage}`;
 
   return (
     <>
-      <GenreChips activeSlug={activeGenre?.slug} activeLane={activeLane} mode={initialMode} />
+      <GenreChips activeSlug={activeGenre?.slug} activeLane={activeLane} />
 
       <SwipeDeck
         key={deckKey}
         movies={deck}
-        initialMode={initialMode}
-        initialPartnerName={p1}
-        initialPartnerLikes={partnerLikes}
+        history={history}
+        page={activePage}
+        initialTab={initialTab as "shortlist" | "match" | "taste"}
         activeGenreSlug={activeGenre?.slug}
         activeLane={activeLane}
-        isAuthenticated={Boolean(user)}
-        userDisplayName={userDisplayName}
       />
 
       <TrendingFilmstrip movies={showcase} />

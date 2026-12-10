@@ -1,6 +1,7 @@
 "use client";
 
 import { Heart, RotateCcw, Star, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import {
@@ -10,83 +11,53 @@ import {
   deckStats,
   isExhausted,
   likedMovies,
-  shuffleMovies,
 } from "@/features/deck/deck-reducer";
-import {
-  computeDuoMatchScore,
-  encodeMatchLink,
-  type MatchResult,
-} from "@/features/deck/match-session";
 import { buildTasteProfile, scoreMovieForTaste } from "@/features/deck/taste";
-import type { DeckMovie, SwipeAction } from "@/features/deck/types";
+import type { DeckMovie, SwipeAction, SwipeRecord } from "@/features/deck/types";
 
 import { Button } from "../ui/button";
 import { DeckSidebar, type SidebarTab } from "./deck-sidebar";
-import { MatchCelebrationModal } from "./match-celebration-modal";
 import { MovieDetailsDialog } from "./movie-details-dialog";
 import { SessionSummary } from "./session-summary";
 import { SwipeCard } from "./swipe-card";
 
 type SwipeDeckProps = {
   movies: DeckMovie[];
-  initialMode?: "solo" | "duo";
-  initialPartnerName?: string;
-  initialPartnerLikes?: number[];
+  history?: SwipeRecord[];
+  page?: number;
+  initialTab?: SidebarTab;
   activeGenreSlug?: string;
   activeLane?: string;
-  isAuthenticated?: boolean;
-  userDisplayName?: string | null;
 };
 
 export function SwipeDeck({
   movies,
-  initialMode = "solo",
-  initialPartnerName,
-  initialPartnerLikes = [],
+  history = [],
+  page = 1,
+  initialTab = "shortlist",
   activeGenreSlug,
   activeLane,
-  isAuthenticated = false,
-  userDisplayName,
 }: SwipeDeckProps) {
-  const isLinkedSession = initialPartnerLikes.length > 0;
-
-  const [state, dispatch] = useReducer(deckReducer, movies, createDeckState);
+  const router = useRouter();
+  const [state, dispatch] = useReducer(deckReducer, { movies, history }, ({ movies, history }) =>
+    createDeckState(movies, history),
+  );
   const [pending, setPending] = useState<SwipeAction | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [detailsMovie, setDetailsMovie] = useState<DeckMovie | null>(null);
+  const [activeTab, setActiveTab] = useState<SidebarTab>(initialTab);
 
-  const [activeTab, setActiveTab] = useState<SidebarTab>(
-    isLinkedSession || initialMode === "duo" ? "duo" : "shortlist",
-  );
-  const [duoPhase, setDuoPhase] = useState<"p1" | "p2">(isLinkedSession ? "p2" : "p1");
-  const [playerOneName, setPlayerOneName] = useState(
-    initialPartnerName || userDisplayName || "You",
-  );
-  const [playerTwoName, setPlayerTwoName] = useState(isLinkedSession ? "You" : "Partner");
-
-  const [playerOnePicks, setPlayerOnePicks] = useState<Map<number, SwipeAction>>(() => {
-    const map = new Map<number, SwipeAction>();
-    for (const id of initialPartnerLikes) {
-      map.set(id, "like");
-    }
-    return map;
-  });
-
-  const [duoMatches, setDuoMatches] = useState<MatchResult[]>([]);
-  const [activeMatchModal, setActiveMatchModal] = useState<MatchResult | null>(null);
-
-  const isDuoActive = activeTab === "duo" || duoPhase === "p2" || isLinkedSession;
   const current = currentMovie(state);
   const exhausted = isExhausted(state);
   const stats = deckStats(state);
   const shortlist = likedMovies(state);
   const upcoming = state.movies.slice(state.cursor + 1, state.cursor + 5);
-  const canUndo = state.undosLeft > 0 && state.history.length > 0;
+  const canUndo = state.undosLeft > 0 && state.swipesThisSession > 0;
 
   const tasteProfile = useMemo(() => buildTasteProfile(state.history), [state.history]);
   const currentMatchScore = useMemo(
-    () => (current && !isDuoActive ? scoreMovieForTaste(current, tasteProfile) : null),
-    [current, isDuoActive, tasteProfile],
+    () => (current ? scoreMovieForTaste(current, tasteProfile) : null),
+    [current, tasteProfile],
   );
 
   const currentRef = useRef(current);
@@ -94,22 +65,12 @@ export function SwipeDeck({
     currentRef.current = current;
   }, [current]);
 
-  const duoStateRef = useRef({ isDuoActive, duoPhase, playerOnePicks });
-  useEffect(() => {
-    duoStateRef.current = { isDuoActive, duoPhase, playerOnePicks };
-  }, [isDuoActive, duoPhase, playerOnePicks]);
-
   const requestSwipe = useCallback((action: SwipeAction) => {
     setPending((previous) => previous ?? action);
   }, []);
 
   const completeSwipe = useCallback((action: SwipeAction) => {
     const movie = currentRef.current;
-    const {
-      isDuoActive: duoOn,
-      duoPhase: activePhase,
-      playerOnePicks: p1Map,
-    } = duoStateRef.current;
 
     setPending(null);
     dispatch({ type: "swipe", action });
@@ -118,22 +79,13 @@ export function SwipeDeck({
 
     setAnnouncement(describeSwipe(action, movie.title));
 
-    if (duoOn && activePhase === "p2" && (action === "like" || action === "superlike")) {
-      const p1Action = p1Map.get(movie.id);
-      if (p1Action) {
-        const match: MatchResult = {
-          movie,
-          playerOneAction: p1Action,
-          playerTwoAction: action,
-          matchScore: computeDuoMatchScore(p1Action, action, movie.rating),
-        };
-        setDuoMatches((prev) =>
-          prev.some((existing) => existing.movie.id === movie.id) ? prev : [match, ...prev],
-        );
-        setActiveMatchModal(match);
-        setAnnouncement(`It's a match on ${movie.title}!`);
-      }
-    }
+    // Swipes belong to the account; the deck keeps moving if the request fails.
+    void fetch("/api/interactions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, movie }),
+      keepalive: true,
+    }).catch(() => null);
   }, []);
 
   const undo = useCallback(() => {
@@ -142,9 +94,13 @@ export function SwipeDeck({
     const last = state.history[state.history.length - 1];
     dispatch({ type: "undo" });
 
-    if (last) {
-      setAnnouncement(`Restored ${last.movie.title}.`);
-    }
+    if (!last) return;
+
+    setAnnouncement(`Restored ${last.movie.title}.`);
+    void fetch(`/api/interactions/${last.movie.id}`, {
+      method: "DELETE",
+      keepalive: true,
+    }).catch(() => null);
   }, [canUndo, state.history]);
 
   const openDetails = useCallback((movie: DeckMovie) => {
@@ -155,61 +111,13 @@ export function SwipeDeck({
     setDetailsMovie(null);
   }, []);
 
-  const handOffToPartner = useCallback(() => {
-    const picks = new Map<number, SwipeAction>();
-    for (const record of state.history) {
-      if (record.action === "like" || record.action === "superlike") {
-        picks.set(record.movie.id, record.action);
-      }
-    }
-
-    if (picks.size === 0) return;
-
-    setPlayerOnePicks(picks);
-    setDuoMatches([]);
-    setActiveTab("duo");
-    setDuoPhase("p2");
-    dispatch({ type: "reset", movies });
-    setPending(null);
-    setAnnouncement(`Handed off to ${playerTwoName}.`);
-  }, [movies, playerTwoName, state.history]);
-
-  const copyMatchLink = useCallback(async () => {
-    const likedIds =
-      duoPhase === "p2" && playerOnePicks.size > 0
-        ? [...playerOnePicks.keys()]
-        : state.history
-            .filter((r) => r.action === "like" || r.action === "superlike")
-            .map((r) => r.movie.id);
-
-    if (likedIds.length === 0 || typeof window === "undefined") return false;
-
-    const url = encodeMatchLink({
-      origin: window.location.origin,
-      playerName: playerOneName || "Friend",
-      likedIds,
-      genreSlug: activeGenreSlug,
-      lane: activeLane,
-    });
-
-    try {
-      await navigator.clipboard.writeText(url);
-      return true;
-    } catch {
-      return false;
-    }
-  }, [activeGenreSlug, activeLane, duoPhase, playerOneName, playerOnePicks, state.history]);
-
   const reset = useCallback(() => {
-    dispatch({ type: "reset", movies: shuffleMovies(movies) });
+    const nextParams = new URLSearchParams(window.location.search);
+    nextParams.set("page", String(page + 1));
     setPending(null);
-    if (isDuoActive && !isLinkedSession) {
-      setDuoPhase("p1");
-      setPlayerOnePicks(new Map());
-      setDuoMatches([]);
-    }
-    setAnnouncement("New deck dealt.");
-  }, [isDuoActive, isLinkedSession, movies]);
+    setAnnouncement("Fetching a new deck.");
+    router.push(`/?${nextParams.toString()}`);
+  }, [page, router]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -217,7 +125,7 @@ export function SwipeDeck({
 
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-      if (detailsMovie || activeMatchModal) return;
+      if (detailsMovie) return;
 
       switch (event.key) {
         case "ArrowLeft":
@@ -250,11 +158,10 @@ export function SwipeDeck({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeMatchModal, detailsMovie, requestSwipe, undo]);
+  }, [detailsMovie, requestSwipe, undo]);
 
   const visible = state.movies.slice(state.cursor, state.cursor + 3);
   const locked = Boolean(pending);
-  const activeLikedCount = duoPhase === "p2" ? playerOnePicks.size : shortlist.length;
 
   return (
     <div className="mx-auto grid w-full max-w-7xl lg:grid-cols-[minmax(0,1fr)_22rem] lg:border-x lg:border-border">
@@ -274,16 +181,13 @@ export function SwipeDeck({
             <SessionSummary
               stats={stats}
               liked={shortlist}
-              isDuoMode={isDuoActive}
-              duoMatches={duoMatches}
-              onHandOffToPartner={isDuoActive && duoPhase === "p1" ? handOffToPartner : undefined}
               onReset={reset}
               onSelectMovie={openDetails}
             />
           ) : (
             visible.map((movie, depth) => (
               <SwipeCard
-                key={`${duoPhase}-${movie.id}`}
+                key={movie.id}
                 movie={movie}
                 depth={depth}
                 isTop={depth === 0}
@@ -366,37 +270,17 @@ export function SwipeDeck({
         upcoming={upcoming}
         taste={tasteProfile}
         currentMatch={currentMatchScore}
-        duoPhase={duoPhase}
-        playerOneName={playerOneName}
-        playerTwoName={playerTwoName}
-        onPlayerOneNameChange={setPlayerOneName}
-        onPlayerTwoNameChange={setPlayerTwoName}
-        playerOneLikesCount={activeLikedCount}
-        duoMatches={duoMatches}
-        onHandOffToPartner={handOffToPartner}
-        onCopyMatchLink={copyMatchLink}
-        isLinkedSession={isLinkedSession}
-        isAuthenticated={isAuthenticated}
         activeGenreSlug={activeGenreSlug}
         activeLane={activeLane}
         onSelectMovie={openDetails}
       />
 
       {detailsMovie ? <MovieDetailsDialog movie={detailsMovie} onClose={closeDetails} /> : null}
-
-      {activeMatchModal ? (
-        <MatchCelebrationModal
-          match={activeMatchModal}
-          playerOneName={playerOneName}
-          playerTwoName={playerTwoName}
-          onClose={() => setActiveMatchModal(null)}
-        />
-      ) : null}
     </div>
   );
 }
 
-function describeSwipe(action: SwipeAction, title: string) {
+function describeSwipe(action: SwipeAction, title = "film") {
   switch (action) {
     case "like":
       return `Liked ${title}.`;
