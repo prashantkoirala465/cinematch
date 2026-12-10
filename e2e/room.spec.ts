@@ -1,34 +1,18 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-
-async function signUp(
-  browser: Browser,
-  name: string,
-): Promise<{ page: Page; close: () => Promise<void> }> {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  const email = `${name.toLowerCase()}.${Date.now()}@example.com`;
-
-  await page.goto("/login");
-  await page.getByRole("button", { name: "Sign up" }).click();
-  await page.getByLabel("Display name").fill(name);
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill("password123");
-  await page.getByRole("button", { name: "Create account" }).click();
-
-  await page.waitForURL((url) => url.pathname === "/");
-
-  return { page, close: () => context.close() };
-}
+import { expect, openAs, registerAccount, test } from "./fixtures";
 
 test.describe("live rooms", () => {
   test("two signed-in players match on the same film", async ({ browser }) => {
     test.slow();
 
-    const host = await signUp(browser, "Alex");
-    const guest = await signUp(browser, "Sam");
+    const stamp = Date.now();
+    const hostAccount = await registerAccount(`Host ${stamp}`);
+    const guestAccount = await registerAccount(`Guest ${stamp}`);
+    const host = await openAs(browser, hostAccount);
+    const guest = await openAs(browser, guestAccount);
 
     try {
-      await host.page.getByRole("button", { name: /create match room/i }).click();
+      await host.page.goto("/?tab=match");
+      await host.page.getByRole("button", { name: /start a room/i }).click();
       await host.page.waitForURL(/\/rooms\/[A-Z0-9]+/);
 
       const roomUrl = host.page.url();
@@ -36,9 +20,11 @@ test.describe("live rooms", () => {
       await guest.page.goto(roomUrl);
 
       const hostDeck = host.page.getByRole("group", { name: /movie deck/i });
+      const guestDeck = guest.page.getByRole("group", { name: /movie deck/i });
 
       const firstTitle = await hostDeck.getByRole("heading", { level: 3 }).textContent();
       expect(firstTitle).toBeTruthy();
+      await expect(guestDeck.getByRole("heading", { level: 3 })).toBeVisible();
 
       await host.page.getByRole("button", { name: "Like", exact: true }).click();
       await guest.page.getByRole("button", { name: "Like", exact: true }).click();
@@ -53,6 +39,40 @@ test.describe("live rooms", () => {
       await expect(hostDialog).toBeVisible({ timeout: 15_000 });
 
       await expect(host.page.getByRole("heading", { name: /mutual matches/i })).toContainText("1");
+    } finally {
+      await host.close();
+      await guest.close();
+    }
+  });
+
+  test("a player can find a waiting room and join it", async ({ browser }) => {
+    test.slow();
+
+    const stamp = Date.now();
+    const hostAccount = await registerAccount(`Host ${stamp}`);
+    const guestAccount = await registerAccount(`Guest ${stamp}`);
+    const host = await openAs(browser, hostAccount);
+    const guest = await openAs(browser, guestAccount);
+
+    try {
+      await host.page.goto("/?tab=match");
+      await host.page.getByRole("button", { name: /start a room/i }).click();
+      await host.page.waitForURL(/\/rooms\/[A-Z0-9]+/);
+      const roomUrl = host.page.url();
+      const roomCode = roomUrl.split("/rooms/")[1] ?? "";
+
+      await guest.page.goto("/?tab=match");
+
+      const waitingRoom = guest.page
+        .getByRole("listitem")
+        .filter({ hasText: hostAccount.displayName });
+
+      await expect(waitingRoom).toBeVisible();
+      await waitingRoom.getByRole("button", { name: "Join" }).click();
+
+      await expect(guest.page).toHaveURL(new RegExp(`/rooms/${roomCode}$`));
+      await expect(guest.page.getByRole("group", { name: /movie deck/i })).toBeVisible();
+      await expect(host.page.getByText(guestAccount.displayName)).toBeVisible({ timeout: 15_000 });
     } finally {
       await host.close();
       await guest.close();

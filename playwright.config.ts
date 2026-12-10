@@ -33,6 +33,7 @@ export default defineConfig({
           url: "http://localhost:4000/health",
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,
+          env: { AUTH_RATE_LIMIT_MAX: "100" },
         },
         {
           command: process.env.CI ? "npm run build && npm run start" : "npm run dev",
