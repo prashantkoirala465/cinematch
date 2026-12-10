@@ -3,24 +3,12 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 
 import { requireSessionUser, type SessionUser } from "../auth/sessions.js";
-import { query } from "../db.js";
+import { query, withTransaction } from "../db.js";
 import { HttpError } from "../errors.js";
+import { movieSchema, upsertMovies } from "../movies.js";
 import { broadcastRoom, subscribeRoom } from "./events.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-const movieSchema = z.object({
-  id: z.number().int().positive(),
-  title: z.string().min(1).max(300),
-  year: z.string().max(4).nullable().optional(),
-  posterUrl: z.string().max(500).nullable().optional(),
-  backdropUrl: z.string().max(500).nullable().optional(),
-  overview: z.string().max(4000).optional(),
-  rating: z.number().min(0).max(10).optional(),
-  voteCount: z.number().int().min(0).optional(),
-  genres: z.array(z.string().max(60)).max(20).optional(),
-  language: z.string().max(10).optional(),
-});
 
 const createRoomSchema = z.object({
   genreSlug: z.string().max(60).nullable().optional(),
@@ -79,12 +67,6 @@ function generateRoomCode() {
   return code;
 }
 
-function tmdbPath(url: string | null | undefined): string | null {
-  if (!url) return null;
-  const index = url.lastIndexOf("/");
-  return index >= 0 ? `/${url.slice(index + 1)}` : null;
-}
-
 function normalizeCode(code: string) {
   return code.trim().toUpperCase();
 }
@@ -134,34 +116,47 @@ async function upsertMember(room: RoomRow, user: SessionUser) {
   return result.rows[0]!;
 }
 
-async function indexMovies(
-  app: FastifyInstance,
-  roomId: string,
-  movies: z.infer<typeof movieSchema>[],
-) {
-  for (const movie of movies) {
-    await query(
-      `select upsert_movie_graph(
-         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text[], $11, $12::text[]
-       )`,
-      [
-        movie.id,
-        movie.title,
-        movie.year ? `${movie.year}-01-01` : "",
-        tmdbPath(movie.posterUrl),
-        tmdbPath(movie.backdropUrl),
-        movie.overview ?? "",
-        movie.rating ?? 0,
-        movie.voteCount ?? 0,
-        (movie.language ?? "en").toLowerCase(),
-        movie.genres ?? [],
-        null,
-        [],
-      ],
-    );
-  }
+type JoinOutcome = { member: MemberRow; created: boolean };
 
-  app.log.info({ roomId, movies: movies.length }, "indexed deck into the pgrouting graph");
+/**
+ * A room is a two-person session. Re-opening an existing room is idempotent,
+ * while a second stranger is rejected, so a shared link cannot turn a date into
+ * a group call.
+ */
+async function joinRoom(room: RoomRow, user: SessionUser): Promise<JoinOutcome> {
+  return withTransaction(async (client) => {
+    await client.query("select id from rooms where id = $1 for update", [room.id]);
+
+    const existing = await client.query<MemberRow>(
+      `select user_id, display_name, role, joined_at
+         from room_members
+        where room_id = $1 and user_id = $2`,
+      [room.id, user.id],
+    );
+
+    if (existing.rows[0]) {
+      return { member: existing.rows[0], created: false };
+    }
+
+    const count = await client.query<{ count: number }>(
+      "select count(*)::int as count from room_members where room_id = $1",
+      [room.id],
+    );
+
+    if ((count.rows[0]?.count ?? 0) >= 2) {
+      throw new HttpError(409, "This room already has two players.");
+    }
+
+    const role = room.host_id === user.id ? "host" : "guest";
+    const inserted = await client.query<MemberRow>(
+      `insert into room_members (room_id, user_id, role, display_name)
+       values ($1, $2, $3, $4)
+       returning user_id, display_name, role, joined_at`,
+      [room.id, user.id, role, user.displayName],
+    );
+
+    return { member: inserted.rows[0]!, created: true };
+  });
 }
 
 function serializeMatch(row: MatchRow) {
@@ -203,9 +198,63 @@ export async function registerRoomRoutes(app: FastifyInstance) {
 
     const roomRow = await findRoom(room.code);
     await upsertMember(roomRow, user);
-    await indexMovies(app, room.id, parsed.data.movies);
+    await upsertMovies(parsed.data.movies, app.log, { roomId: room.id });
 
     return reply.status(201).send({ roomId: room.id, code: room.code });
+  });
+
+  app.get("/rooms", async (request) => {
+    const user = await requireSessionUser(request);
+
+    const result = await query<{
+      code: string;
+      host_name: string;
+      partner_name: string | null;
+      member_count: number;
+      match_count: number;
+      genre_slug: string | null;
+      lane: string;
+      deck_size: number;
+      is_member: boolean;
+    }>(
+      `select r.code,
+              host.display_name as host_name,
+              (select m.display_name
+                 from room_members m
+                where m.room_id = r.id and m.user_id <> $1
+                order by m.joined_at asc
+                limit 1) as partner_name,
+              (select count(*)::int from room_members m where m.room_id = r.id) as member_count,
+              (select count(*)::int from matches mt where mt.room_id = r.id) as match_count,
+              r.genre_slug,
+              r.lane,
+              coalesce(array_length(r.deck_tmdb_ids, 1), 0) as deck_size,
+              exists(
+                select 1 from room_members m
+                 where m.room_id = r.id and m.user_id = $1
+              ) as is_member
+         from rooms r
+         join users host on host.id = r.host_id
+        where r.status = 'active' and r.expires_at > now()
+        order by r.created_at desc
+        limit 40`,
+      [user.id],
+    );
+
+    return {
+      rooms: result.rows.map((row) => ({
+        code: row.code,
+        hostName: row.host_name,
+        partnerName: row.partner_name,
+        memberCount: row.member_count,
+        matchCount: row.match_count,
+        genreSlug: row.genre_slug,
+        lane: row.lane,
+        deckSize: row.deck_size,
+        isMember: row.is_member,
+        isFull: row.member_count >= 2,
+      })),
+    };
   });
 
   app.post<{ Params: { code: string } }>("/rooms/:code/join", async (request) => {
@@ -216,13 +265,15 @@ export async function registerRoomRoutes(app: FastifyInstance) {
       throw new HttpError(410, "This room is no longer active.");
     }
 
-    const member = await upsertMember(room, user);
+    const { member, created } = await joinRoom(room, user);
 
-    broadcastRoom(room.id, "member.joined", {
-      userId: member.user_id,
-      displayName: member.display_name,
-      role: member.role,
-    });
+    if (created) {
+      broadcastRoom(room.id, "member.joined", {
+        userId: member.user_id,
+        displayName: member.display_name,
+        role: member.role,
+      });
+    }
 
     return { roomId: room.id, code: room.code };
   });
