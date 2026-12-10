@@ -24,6 +24,14 @@ export type DeckState = {
   cursor: number;
   history: SwipeRecord[];
   undosLeft: number;
+  swipesThisSession: number;
+};
+
+export type MatchResult = {
+  movie: DeckMovie;
+  playerOneAction: SwipeAction;
+  playerTwoAction: SwipeAction;
+  matchScore: number;
 };
 
 export type DeckStats = {

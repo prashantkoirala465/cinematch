@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { RoomMatchClient } from "@/components/rooms/room-match-client";
@@ -25,7 +26,7 @@ type RoomState = {
 
 export async function generateMetadata({ params }: RoomPageProps): Promise<Metadata> {
   const { code } = await params;
-  return { title: `Room ${code.toUpperCase()}` };
+  return { title: `Room ${code.trim().toUpperCase()}` };
 }
 
 export default async function RoomPage({ params }: RoomPageProps) {
@@ -42,8 +43,17 @@ export default async function RoomPage({ params }: RoomPageProps) {
     method: "POST",
   });
 
-  if (join.status === 404 || join.status === 410) {
+  if (join.status === 401) {
+    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  }
+
+  if (join.status === 404) {
     notFound();
+  }
+
+  if (join.status === 409 || join.status === 410) {
+    const body = (await join.json().catch(() => ({}))) as { error?: string };
+    return <RoomNotice code={normalizedCode} message={body.error ?? "This room is unavailable."} />;
   }
 
   if (!join.ok) {
@@ -70,5 +80,23 @@ export default async function RoomPage({ params }: RoomPageProps) {
       initialMembers={state.members}
       initialMatches={state.matches}
     />
+  );
+}
+
+function RoomNotice({ code, message }: { code: string; message: string }) {
+  return (
+    <div className="mx-auto flex w-full max-w-xl flex-col items-center px-5 py-20 text-center">
+      <h1 className="text-2xl font-bold text-ink-950">Room {code} is not open</h1>
+      <p className="mt-2 text-sm text-ink-600">{message}</p>
+      <p className="mt-2 text-sm text-ink-600">
+        Ask your partner for a fresh code, or start your own room from the match tab.
+      </p>
+      <Link
+        href="/?tab=match"
+        className="mt-6 inline-flex h-10 items-center justify-center rounded-lg bg-crimson-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-crimson-600"
+      >
+        Back to matching
+      </Link>
+    </div>
   );
 }

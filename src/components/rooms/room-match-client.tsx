@@ -17,8 +17,7 @@ import {
   isExhausted,
   likedMovies,
 } from "@/features/deck/deck-reducer";
-import type { MatchResult } from "@/features/deck/match-session";
-import type { DeckMovie, SwipeAction } from "@/features/deck/types";
+import type { DeckMovie, MatchResult, SwipeAction } from "@/features/deck/types";
 
 type RoomMember = {
   userId: string;
@@ -285,19 +284,6 @@ export function RoomMatchClient({
             <SessionSummary
               stats={stats}
               liked={shortlist}
-              isDuoMode
-              duoMatches={matches.flatMap((m): MatchResult[] => {
-                const mov = movieMap.get(m.tmdbId);
-                if (!mov) return [];
-                return [
-                  {
-                    movie: mov,
-                    playerOneAction: "like",
-                    playerTwoAction: "like",
-                    matchScore: m.score,
-                  },
-                ];
-              })}
               onReset={() => dispatch({ type: "reset", movies: allMovies })}
               onSelectMovie={setDetailsMovie}
             />

@@ -3,12 +3,17 @@ import { z } from "zod";
 
 import { toDeckMovie } from "@/features/deck/mappers";
 import { apiFetch, getAuthenticatedUser } from "@/lib/api/server";
+import { proxyToApi } from "@/lib/api/proxy";
 import { getDiscoverDeck, resolveGenreSlug, type DiscoverLane } from "@/lib/tmdb";
 
 const createRoomSchema = z.object({
   genreSlug: z.string().optional(),
   lane: z.enum(["popular", "trending", "now_playing", "top_rated"]).default("popular"),
 });
+
+export async function GET(request: Request) {
+  return proxyToApi(request, "/rooms");
+}
 
 export async function POST(request: Request) {
   const user = await getAuthenticatedUser();

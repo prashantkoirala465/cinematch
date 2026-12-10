@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 
 import { MatchDualRings } from "@/components/brand/cinema-vectors";
-import type { MatchResult } from "@/features/deck/match-session";
+import type { MatchResult } from "@/features/deck/types";
 
 import { Poster } from "../movie/poster";
 import { Button } from "../ui/button";
