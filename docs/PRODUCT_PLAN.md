@@ -4,28 +4,32 @@
 
 Choosing a film together is a group decision problem disguised as a browsing
 problem. Streaming catalogues are large, recommendations are opaque, and the
-person who cares least usually wins by disengaging. Existing tools either make
-one person choose or produce a list nobody agrees on.
+person who cares least usually wins by disengaging. Dating-style discovery solves
+a similar problem for people: show one option at a time, make the signal cheap,
+and only connect when both sides say yes.
 
 ## 2. Product
 
-**A swipe deck that turns film discovery into a two-minute decision, then matches
-two people on what they both want to watch.**
+**Tinder for movie people.** Build a profile from the films you love, swipe
+through people with similar taste, and match when you both swipe right.
 
-Every session starts with an account. A signed-in player swipes a solo deck that
-feeds their shortlist and taste profile, then opens a room with one other person
-when they want to decide together. There is no signed-out or pass-the-phone mode:
-matching only means anything when both sides have a real identity behind them.
+Every session starts with an account and a completed profile. Signup runs a
+four-step onboarding: basics (name, age, gender, who you want to meet), about you
+(city, languages, occupation, bio), a photo, and at least three liked films that
+become the taste signal on your card. The main screen is a deck of **people** —
+their photo, name, age, city, languages, bio and liked films. A mutual right
+swipe creates a match, shown as a celebration and collected on `/matches` with
+the films both people liked.
 
-| Stage | Who        | Value                                                        |
-| ----- | ---------- | ------------------------------------------------------------ |
-| Solo  | One person | Persisted shortlist and taste profile, per account           |
-| Match | Two people | Room code or open-room list, live swiping, instant match     |
-| Group | Three-plus | Consensus deck scored for the whole group (future milestone) |
+| Stage        | Who        | Value                                                |
+| ------------ | ---------- | ---------------------------------------------------- |
+| Onboarding   | One person | Profile, photo and a seeded film taste               |
+| Discovery    | One person | A deck of people ordered by shared taste and recency |
+| Match        | Two people | Mutual right swipe, a match with shared films        |
+| Conversation | Two people | Chat and movie-night planning (future milestone)     |
 
-Solo swiping is the cold-start mechanism. Pair matching is only as good as the
-taste signal each person has already produced, so the solo deck is the entry
-point and every room builds on the same graph.
+Film swiping is not a separate product mode any more: it is the onboarding
+signal. Rooms, room codes and pass-the-phone decks are gone.
 
 ## 3. Scope by milestone
 
@@ -38,113 +42,120 @@ Repository, verification pipeline, design system, environment validation.
 Server-only client, Zod schemas, cache tags, retries, genre metadata, fixture
 fallback for offline development.
 
-### M2 — Solo deck (done)
+### M2 — Film deck (done, now onboarding)
 
-Gesture and keyboard swiping, undo budget, shortlist, genre filters, details
-dialog, film detail pages with streaming providers and JSON-LD.
+Gesture and keyboard swiping, undo budget, shortlist, details dialog, film detail
+pages with streaming providers and JSON-LD. The film deck survives as the movie
+step of onboarding rather than the home screen.
 
-### M3 — Taste profile and card scores (done)
-
-Genre affinity from likes and passes, preferred era, average liked rating, and a
-per-card match score with a one-line explanation. All of it is derived in the
-browser from the swipe history, so it needs no round trip.
-
-### M4 — Accounts and persistence (done)
+### M3 — Accounts and persistence (done)
 
 Email and password accounts with `scrypt` hashes, opaque session cookies stored
-as hashes in Postgres, profile display names, and every room swipe persisted.
-The app is gated behind an account: signed-out visitors are sent to sign in, and
-solo swipes are stored per user so the shortlist and taste profile survive a
-refresh and feed the matching graph.
+as hashes in Postgres, profile display names, and every film swipe persisted.
+Signed-out visitors are sent to sign in and unfinished profiles are sent to
+onboarding.
 
-### M5 — Rooms and realtime matching (done)
+### M4 — Profiles and onboarding (done)
 
-- Six-character room codes that expire after 24 hours.
-- Rooms hold exactly two players. Re-opening your own room is idempotent; a
-  third person gets a clear "room is full" response instead of joining a group
-  call by accident.
-- The Match panel lists the rooms you are already in and the open rooms waiting
-  for a partner, so a match can start from either side.
-- Host and guest membership; a seeded deck both players swipe in parallel.
-- Swipes upsert on `(room_id, user_id, tmdb_id)`, so reconnects cannot
-  double-count.
-- pgRouting scores the pair across genres, cast and era, and mutual likes create
-  a persisted match with its graph cost and bridge labels.
-- Server-sent events push partner joins and new matches to the other browser.
-- Dashboard grid of matches, graph recommendations and shortest-path explanations.
+- `profiles` table: birth date, gender, who they want to meet, city, languages,
+  occupation, bio, photo, onboarding completion.
+- Four-step onboarding with validation at every step and a progress bar.
+- Photo choice from preset portraits, or an upload cropped to 3:4 in the browser
+  and stored as bytes in Postgres with a content-addressed URL.
+- Minimum of three liked films before the profile can be published.
+- Adults only; birth date is stored, age is computed for display.
 
-### M6 — Sharing and group matching
+### M5 — People deck and mutual matching (done)
 
-Open Graph match cards, installable PWA with an offline deck, push notification
-on match, Lighthouse budgets, accessibility audit. Group consensus for three or
-more people: `average score − λ · variance`, which avoids the least-misery
-outcome where nobody is happy.
+- `/people` returns a candidate deck: completed profiles, not yourself, not
+  already swiped, filtered by gender preferences in both directions.
+- Cards show photo, name, age, city, occupation, languages, bio, a movie-match
+  score and the films the two of you share.
+- Drag, buttons and keyboard (`←` pass, `→` like, `Z` undo) all drive the same
+  swipe path; undo removes the stored swipe and any match it produced.
+- `person_swipes` stores like/pass; a reciprocal like inserts one normalised row
+  in `person_matches` (`user_a < user_b`).
+- Match celebration modal, a `/matches` list with shared films, and a recent
+  matches rail on the deck.
+- Eight seeded demo profiles make the deck and matches usable immediately.
+
+### M6 — Sharing and conversation
+
+Match cards with Open Graph images, in-app chat between matches, push
+notification on match, installable PWA with an offline taste card, Lighthouse
+budgets and an accessibility audit.
 
 ### M7 — Stretch
 
-Mood decks, blind-date mode (poster hidden until a match), double-feature
-pairing, rewatch roulette, public taste profiles, Discord bot, localisation.
+Mood decks, blind-date mode (photo hidden until a match), double-feature pairing,
+rewatch roulette, public taste profiles, Discord bot, localisation, group
+consensus for three or more people.
 
 ## 4. Data model
 
 ```sql
-users          (id, handle, display_name, avatar_url, created_at)
-profiles       (user_id PK, region, providers[], onboarding_complete, taste_version)
+users          (id, email, password_hash, display_name, created_at)
+sessions       (id, user_id, token_hash, expires_at, created_at)
+profiles       (user_id PK, birth_date, gender, interested_in, city,
+                languages text[], occupation, bio, photo_url, photo_data,
+                photo_mime, photo_updated_at, onboarding_completed_at, updated_at)
 movies         (tmdb_id PK, title, release_date, poster_path, runtime,
                 vote_average, vote_count, genres jsonb, keywords jsonb, updated_at)
-interactions   (id, user_id, tmdb_id, action, weight, room_id NULL, created_at)
-                UNIQUE (user_id, tmdb_id)
-taste_profiles (user_id PK, genre_vec jsonb, keyword_vec jsonb, people_vec jsonb,
-                decade_vec jsonb, constraints jsonb, updated_at)
-rooms          (id, code UNIQUE, host_id, status, region, filters jsonb,
-                deck_seed, expires_at)
-room_members   (room_id, user_id, role, joined_at, last_seen_at)
-room_swipes    (room_id, user_id, tmdb_id, action, created_at)
-                UNIQUE (room_id, user_id, tmdb_id)
-matches        (id, room_id NULL, user_a, user_b NULL, tmdb_id, score,
-                factors jsonb, created_at)
-watchlist      (user_id, tmdb_id, matched_with NULL, provider, added_at)
+interactions   (user_id, tmdb_id, action, created_at)
+                PRIMARY KEY (user_id, tmdb_id)
+person_swipes  (swiper_id, target_id, action, created_at)
+                PRIMARY KEY (swiper_id, target_id), CHECK (swiper_id <> target_id)
+person_matches (id, user_a, user_b, created_at)
+                UNIQUE (user_a, user_b), CHECK (user_a < user_b)
 ```
 
-Indexes: `room_swipes(room_id, tmdb_id)`, `graph_edges(source)`,
-`graph_edges(target)`, GIN on `movies.genres`. Membership is enforced by the API
-rather than Row Level Security, because the Node service owns every query.
+Indexes: `person_swipes(target_id, action)`, `person_matches(user_a)`,
+`person_matches(user_b)`, `profiles(onboarding_completed_at desc)`,
+`graph_edges(source)`, `graph_edges(target)`, GIN on `movies.genres`.
+Membership and preference filtering are enforced by the API rather than Row Level
+Security, because the Node service owns every query.
+
+The film graph helpers from earlier milestones remain, so `interactions` still
+feeds the movie-match score; only room-scoped tables were dropped.
 
 ## 5. API surface
 
 The API lives in `server/` and is proxied by same-origin Next route handlers so
 browser cookies stay first-party.
 
-| Method | Path                  | Purpose                             |
-| ------ | --------------------- | ----------------------------------- |
-| POST   | `/auth/register`      | Create an account and a session     |
-| POST   | `/auth/login`         | Start a session                     |
-| POST   | `/auth/logout`        | Revoke the current session          |
-| GET    | `/auth/me`            | Current user                        |
-| GET    | `/interactions`       | My solo swipe history with metadata |
-| POST   | `/interactions`       | Record a solo swipe                 |
-| DELETE | `/interactions/:id`   | Undo a solo swipe                   |
-| GET    | `/rooms`              | Open rooms and my active rooms      |
-| POST   | `/rooms`              | Create a room from a TMDB deck      |
-| POST   | `/rooms/:code/join`   | Join a room as host or guest        |
-| GET    | `/rooms/:code/state`  | Members, my swipes and matches      |
-| POST   | `/rooms/:code/swipe`  | Idempotent swipe, returns the match |
-| GET    | `/rooms/:code/graph`  | pgRouting compatibility and bridges |
-| GET    | `/rooms/:code/events` | Server-sent member and match events |
+| Method | Path                    | Purpose                                   |
+| ------ | ----------------------- | ----------------------------------------- |
+| POST   | `/auth/register`        | Create an account and a session           |
+| POST   | `/auth/login`           | Start a session                           |
+| POST   | `/auth/logout`          | Revoke the current session                |
+| GET    | `/auth/me`              | Current user                              |
+| GET    | `/profile`              | My profile and onboarding status          |
+| PUT    | `/profile`              | Save profile fields                       |
+| POST   | `/profile/photo`        | Upload a portrait as a data URL           |
+| POST   | `/profile/complete`     | Publish the profile after validation      |
+| GET    | `/photos/:userId`       | Serve an uploaded portrait                |
+| GET    | `/interactions`         | My film swipe history with metadata       |
+| POST   | `/interactions`         | Record a film swipe                       |
+| DELETE | `/interactions/:tmdbId` | Undo a film swipe                         |
+| GET    | `/people`               | Candidate deck for the signed-in user     |
+| POST   | `/people/:userId/swipe` | Like or pass, returns a match when mutual |
+| DELETE | `/people/:userId/swipe` | Undo a swipe and any match it created     |
+| GET    | `/matches`              | My matches with shared films              |
 
 TMDB reads stay in Next.js; the API only stores the normalised films it is given.
 
 ## 6. Non-functional requirements
 
 - **Performance:** LCP under 2.5s on a mid-range phone; deck interactions at
-  60fps; posters served through `next/image` with AVIF/WebP.
+  60fps; posters served through `next/image` with AVIF/WebP; profile photos
+  capped at 1.5 MB after client-side cropping.
 - **Accessibility:** WCAG 2.2 AA. Full keyboard path, live-region announcements,
-  reduced-motion support, focus management in dialogs.
+  reduced-motion support, focus management in dialogs, labelled swipe buttons.
 - **Security:** TMDB token server-only, Zod at every boundary, rate limiting on
-  auth endpoints, scrypt password hashes, hashed session tokens, membership
-  checks on every room route.
-- **Privacy:** export and deletion endpoints from the first persisted milestone,
-  not retrofitted before launch.
+  auth endpoints, scrypt password hashes, hashed session tokens, magic-byte
+  checks on uploads, and a size cap before hitting Postgres.
+- **Privacy:** profile fields are only readable by signed-in users; birth date is
+  never exposed, only derived age. Export and deletion endpoints before launch.
 - **Observability:** structured logs, Sentry for exceptions, product analytics for
   deck completion and match rate.
 
@@ -155,13 +166,14 @@ TMDB reads stay in Next.js; the API only stores the normalised films it is given
 - JustWatch attribution wherever streaming availability appears.
 - Token server-side only; no permanent re-hosting of TMDB images.
 - No links to unlicensed streams, no scraping.
+- Demo portrait photos come from pravatar.cc and are replaced by user uploads.
 
 ## 8. Success measures
 
-- Deck completion rate (sessions that reach the summary).
-- Match rate per room (matches ÷ films both users saw).
-- Time from opening the app to a confirmed film.
-- Return rate for solo users within seven days.
+- Onboarding completion rate and median time to a published profile.
+- Like rate per card and mutual-match rate.
+- Percentage of matches with at least one shared film.
+- Return rate within seven days for people who matched.
 
 ## 9. Non-goals
 

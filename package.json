@@ -27,7 +27,8 @@
     "api:test": "npm --prefix server run test",
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
-    "db:migrate": "npm --prefix server run migrate"
+    "db:migrate": "npm --prefix server run migrate",
+    "db:seed": "npm --prefix server run seed"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

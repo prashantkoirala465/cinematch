@@ -13,7 +13,6 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 
 import { SwipeStamp } from "@/components/brand/cinema-vectors";
-import type { MovieMatchScore } from "@/features/deck/taste";
 import type { DeckMovie, SwipeAction } from "@/features/deck/types";
 import { cn } from "@/lib/utils";
 
@@ -24,7 +23,6 @@ type SwipeCardProps = {
   depth: number;
   isTop: boolean;
   exitAction: SwipeAction | null;
-  matchScore: MovieMatchScore | null;
   onRequestSwipe: (action: SwipeAction) => void;
   onExitComplete: (action: SwipeAction) => void;
   onOpenDetails: () => void;
@@ -39,7 +37,6 @@ export function SwipeCard({
   depth,
   isTop,
   exitAction,
-  matchScore,
   onRequestSwipe,
   onExitComplete,
   onOpenDetails,
@@ -153,12 +150,6 @@ export function SwipeCard({
               <Star className="size-3.5 fill-star-500 text-star-500" aria-hidden="true" />
               {movie.rating.toFixed(1)}
             </span>
-
-            {matchScore ? (
-              <span className="rounded-md bg-crimson-500 px-2 py-1 text-xs font-semibold text-white">
-                {matchScore.percent}% match
-              </span>
-            ) : null}
           </div>
 
           {movie.backdropUrl && isTop ? (

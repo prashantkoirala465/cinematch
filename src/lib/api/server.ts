@@ -2,6 +2,8 @@ import "server-only";
 
 import { cookies } from "next/headers";
 
+import type { MyProfile } from "@/features/people/types";
+
 export const apiBaseUrl = process.env.API_URL ?? "http://localhost:4000";
 
 export type AuthenticatedUser = {
@@ -54,4 +56,15 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
   };
 
   return data.user ?? null;
+}
+
+export async function getMyProfile(): Promise<MyProfile | null> {
+  const response = await apiFetch("/profile");
+  if (!response.ok) return null;
+
+  const data = (await response.json().catch(() => ({}))) as {
+    profile?: MyProfile;
+  };
+
+  return data.profile ?? null;
 }

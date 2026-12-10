@@ -8,7 +8,7 @@ import { registerAuthRoutes } from "./auth/routes.js";
 import { config } from "./config.js";
 import { isHttpError } from "./errors.js";
 import { registerInteractionRoutes } from "./interactions/routes.js";
-import { registerRoomRoutes } from "./rooms/routes.js";
+import { registerProfileRoutes } from "./profiles/routes.js";
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -35,7 +35,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await registerAuthRoutes(app);
   await registerInteractionRoutes(app);
-  await registerRoomRoutes(app);
+  await registerProfileRoutes(app);
 
   app.setErrorHandler((error, request, reply) => {
     if (isHttpError(error)) {

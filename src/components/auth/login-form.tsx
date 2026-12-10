@@ -56,7 +56,7 @@ export function LoginForm({ nextPath = "/" }: { nextPath?: string }) {
         {mode === "signup" ? "Create your account" : "Sign in to CineMatch"}
       </h1>
       <p className="mt-1.5 text-sm text-ink-600">
-        Sign in to build your shortlist, keep your taste profile and match films with someone.
+        Sign in to build your film shelf and meet people who like the same films.
       </p>
 
       <div className="mt-5 grid grid-cols-2 border-b border-border">

@@ -17,22 +17,25 @@ const inter = Inter({
 export const metadata: Metadata = {
   metadataBase: new URL(env.SITE_URL),
   title: {
-    default: "CineMatch — Match on movies together",
+    default: "CineMatch — Meet people through your film taste",
     template: "%s · CineMatch",
   },
-  description: "Swipe through films solo or with a partner and settle movie night in minutes.",
+  description:
+    "Build a profile from the films you love, swipe through people with similar taste, and match on what to watch together.",
   applicationName: "CineMatch",
-  keywords: ["movies", "movie matching", "film discovery", "TMDB"],
+  keywords: ["movies", "film matching", "movie dating", "film discovery", "TMDB"],
   openGraph: {
     type: "website",
     siteName: "CineMatch",
-    title: "CineMatch — Match on movies together",
-    description: "Swipe through films solo or with a partner and settle movie night in minutes.",
+    title: "CineMatch — Meet people through your film taste",
+    description:
+      "Build a profile from the films you love, swipe through people with similar taste, and match on what to watch together.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "CineMatch — Match on movies together",
-    description: "Swipe through films solo or with a partner and settle movie night in minutes.",
+    title: "CineMatch — Meet people through your film taste",
+    description:
+      "Build a profile from the films you love, swipe through people with similar taste, and match on what to watch together.",
   },
   robots: {
     index: true,

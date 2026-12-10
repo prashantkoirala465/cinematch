@@ -2,7 +2,7 @@
 
 # CineMatch
 
-**Swipe-to-match movie discovery. Stop scrolling, start watching.**
+**Tinder for movie people. Match on what you both love watching.**
 
 [![CI](https://github.com/prashantkoirala465/cinematch/actions/workflows/ci.yml/badge.svg)](https://github.com/prashantkoirala465/cinematch/actions/workflows/ci.yml)
 [![E2E](https://github.com/prashantkoirala465/cinematch/actions/workflows/e2e.yml/badge.svg)](https://github.com/prashantkoirala465/cinematch/actions/workflows/e2e.yml)
@@ -14,29 +14,32 @@
 
 ## What this is
 
-CineMatch is a movie night decision tool. You sign in, swipe through a deck of
-films, keep the ones you would actually watch, and open a film's page to check
-runtime, cast and where it is streaming. When you want to decide with someone
-else, you start a room and swipe the same deck together; a film you both like
-becomes a match.
+CineMatch is a dating-style app for people who care about films. You sign up,
+build a profile through a short onboarding (your details, a photo and at least
+three films you love), then swipe through a deck of **people** instead of films.
+Each card shows their photo, age, city, languages, bio and the films they liked,
+with the films you both love pulled to the front. When two people swipe right on
+each other, it is a match and the pair lands on `/matches` with their shared
+films.
 
-Every swipe is stored against your account, so your shortlist and taste profile
-survive a refresh. There is no signed-out or pass-the-phone deck: matching is
+Onboarding film swipes are stored per account and become the taste signal behind
+the match score. There is no signed-out or pass-the-phone mode: matching is
 between two real accounts.
 
 ## Features
 
-- **Gesture-driven deck** — cards follow the pointer with spring physics and
-  settle based on drag distance or velocity.
-- **Full keyboard control** — `←` pass, `→` like, `↑` must-watch, `Z` undo,
-  `Enter` details. Every action has a labelled button equivalent.
-- **Undo with a budget** — three rewinds per session, so a mis-swipe is cheap but
-  not free.
-- **Shortlist** — liked films are saved to your account and stay visible after a
-  reload or on another device.
-- **Genre filters** — shareable URLs (`/?genre=sci-fi`) that reseed the deck.
-- **Two-player rooms** — start a room, share the six-character code, or join an
-  open room from the Match panel. A mutual like becomes a live match.
+- **Four-step onboarding** — basics, about you, photo, and films you love, with
+  validation and a progress bar at every step.
+- **People deck** — photo-led cards with name, age, city, occupation, languages,
+  bio, liked films and a movie-match percentage.
+- **Swipe how you like** — drag with spring physics, use the labelled buttons, or
+  press `←` to pass and `→` to like. `Z` undoes the last swipe.
+- **Mutual matching** — a right swipe stores a like; a reciprocal like creates a
+  match and a celebration modal. `/matches` lists every match with the films you
+  share.
+- **Profile controls** — preset portraits or an uploaded photo cropped to 3:4 in
+  the browser, gender and who-you-want-to-meet preferences, city, languages,
+  occupation and a short bio.
 - **Film detail pages** — synopsis, runtime, rating, director, cast, streaming
   providers, trailer, and `Movie` JSON-LD.
 - **Accessible by default** — live-region announcements, focus-visible styles,
@@ -50,10 +53,10 @@ between two real accounts.
 | --------- | ------------------------------------------ | ----- |
 | M0        | Repo, CI, tooling, design system           | Done  |
 | M1        | TMDB data layer and caching                | Done  |
-| M2        | Swipe deck, shortlist, detail pages        | Done  |
+| M2        | Film deck, details and film pages          | Done  |
 | M3        | Taste profile and explainable match scores | Done  |
 | M4        | Accounts, sessions and persistence         | Done  |
-| M5        | Rooms, live sync and pgRouting matching    | Done  |
+| M5        | Profiles, people deck and mutual matches   | Done  |
 
 ## Tech stack
 
@@ -68,7 +71,7 @@ between two real accounts.
 | Quality    | ESLint, Prettier, Husky, lint-staged, commitlint                   |
 | CI         | GitHub Actions (typecheck, lint, format, unit, build, e2e)         |
 | Data       | TMDB API, server-only; Postgres with PostGIS + pgRouting           |
-| Backend    | Node.js API (Fastify) owning accounts, sessions, rooms and matches |
+| Backend    | Node.js API (Fastify) owning accounts, profiles and matches        |
 
 ## Architecture
 
@@ -77,9 +80,9 @@ flowchart LR
   B[Browser] -->|fetch · cookie| N[Next.js App Router]
   N -->|server-only fetch<br/>cache tags · retries| T[TMDB API]
   N -.->|no credentials| F[Bundled fixtures]
-  N -->|REST + SSE<br/>session cookie| A[Node API<br/>Fastify]
+  N -->|REST<br/>session cookie| A[Node API<br/>Fastify]
   A --> P[(Postgres<br/>PostGIS + pgRouting)]
-  B --> D[Deck<br/>Motion + pure reducer]
+  B --> D[People deck<br/>Motion + swipe state]
 ```
 
 ```
@@ -87,20 +90,25 @@ server/                  # standalone Node API
 ├── migrations/          # schema, graph helpers and pgRouting functions
 └── src/
     ├── auth/            # scrypt passwords, opaque sessions, cookies
-    ├── interactions/    # per-account solo swipes and undo
-    ├── rooms/           # create, join, swipe, graph, SSE stream
+    ├── interactions/    # per-account film swipes and undo
+    ├── profiles/        # onboarding, photos, people deck, matches
+    ├── seed.ts          # demo personas and film catalogue
     └── db.ts            # pg pool
 src/
 ├── app/                 # routes, layout, loading and error boundaries
 │   ├── api/             # same-origin proxy to the Node API
 │   ├── movie/[id]/      # film detail route with JSON-LD
-│   ├── rooms/[code]/    # live two-player room
-│   └── page.tsx         # discovery deck
+│   ├── onboarding/      # four-step profile setup
+│   ├── matches/         # matched people and shared films
+│   └── page.tsx         # people deck
 ├── components/
-│   ├── deck/            # swipe card, deck, dialog, shortlist
+│   ├── deck/            # onboarding film card and details dialog
+│   ├── onboarding/      # setup flow
+│   ├── people/          # person card, profile dialog, match modal, deck
 │   ├── layout/          # header, footer, wordmark
 │   └── ui/              # design primitives
-├── features/deck/       # types, mappers, pure reducer
+├── features/people/     # profile types, photo cropping
+├── features/deck/       # onboarding film types and mappers
 └── lib/
     ├── api/             # server-side API client and proxy
     ├── tmdb/            # client, schemas, caching, fixtures
@@ -123,6 +131,7 @@ npm ci
 # 1. Postgres with PostGIS + pgRouting
 npm run db:up
 npm run db:migrate
+npm run db:seed   # demo people, films and likes
 
 # 2. Node API on :4000
 npm --prefix server ci
@@ -133,9 +142,11 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open <http://localhost:3000>. The database is exposed on port `5433` so it does
-not collide with a local Postgres; the API reads `DATABASE_URL` from
-`server/.env` (see `server/.env.example`).
+Open <http://localhost:3000> and sign in as `alex@cinematch.app` /
+`password123` (a seeded, finished profile) or register a new account to walk the
+onboarding. The database is exposed on port `5433` so it does not collide with a
+local Postgres; the API reads `DATABASE_URL` from `server/.env` (see
+`server/.env.example`).
 
 ### TMDB credentials
 
@@ -165,14 +176,16 @@ so you can work on the interface offline.
 | `npm run api:test`   | API unit tests                |
 | `npm run db:up`      | Start Postgres in Docker      |
 | `npm run db:migrate` | Apply SQL migrations          |
+| `npm run db:seed`    | Seed demo people and films    |
 
 ## Testing
 
-- **Unit** — deck reducer, swipe/undo limits, saved-history boundaries, shuffle
-  invariants, TMDB schema parsing and image URL construction.
-- **End-to-end** — sign-in redirects, swiping, undo, persisted shortlist, details
-  dialog, genre filtering, film pages and the not-found path, plus room creation,
-  the open-room list and a real two-player match, on desktop and mobile Chromium.
+- **Unit** — password hashing, TMDB schema parsing, image URL construction and
+  interaction mapping.
+- **End-to-end** — sign-in redirects, onboarding (including the three-film
+  minimum), deck swiping, undo, the full-profile dialog, a real two-account
+  mutual match with its celebration and `/matches` page, the exhausted-deck
+  state, and film pages, on desktop and mobile Chromium.
 
 Both suites run in CI; end-to-end tests execute against a production build.
 
@@ -181,9 +194,10 @@ Both suites run in CI; end-to-end tests execute against a production build.
 Architecture Decision Records live in [`docs/adr`](docs/adr):
 
 - [0001 — Server-first TMDB access](docs/adr/0001-server-first-tmdb-access.md)
-- [0002 — Deck state in a pure reducer](docs/adr/0002-deck-state-in-a-pure-reducer.md)
+- [0002 — Deck state in a pure reducer (superseded)](docs/adr/0002-deck-state-in-a-pure-reducer.md)
 - [0003 — Node API with Postgres and pgRouting](docs/adr/0003-node-api-backend.md)
 - [0004 — Fixture catalogue for offline development](docs/adr/0004-fixture-catalogue.md)
+- [0005 — People deck and mutual matching](docs/adr/0005-people-matching.md)
 
 The product roadmap lives in [`docs/PRODUCT_PLAN.md`](docs/PRODUCT_PLAN.md).
 

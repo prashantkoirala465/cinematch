@@ -15,31 +15,39 @@ export async function SiteHeader() {
         <Wordmark />
 
         <nav aria-label="Primary" className="flex items-center gap-1.5 sm:gap-2">
+          {user ? (
+            <>
+              <Link
+                href="/"
+                className="hidden rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-ink-950 transition-colors hover:bg-surface sm:inline-flex"
+              >
+                Discover
+              </Link>
+              <Link
+                href="/matches"
+                className="hidden rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-ink-600 transition-colors hover:bg-surface hover:text-ink-950 sm:inline-flex"
+              >
+                Matches
+              </Link>
+            </>
+          ) : (
+            <Link
+              href="/login"
+              className="hidden rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-ink-950 transition-colors hover:bg-surface sm:inline-flex"
+            >
+              How it works
+            </Link>
+          )}
+
           <Link
-            href="/"
-            className="hidden rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-ink-950 transition-colors hover:bg-surface sm:inline-flex"
-          >
-            Discover
-          </Link>
-          <Link
-            href="/?lane=trending"
-            className="hidden rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-ink-600 transition-colors hover:bg-surface hover:text-ink-950 sm:inline-flex"
-          >
-            Trending
-          </Link>
-          <Link
-            href="/?lane=now_playing"
-            className="hidden rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-ink-600 transition-colors hover:bg-surface hover:text-ink-950 md:inline-flex"
-          >
-            In Theatres
-          </Link>
-          <Link
-            href={user ? "/?tab=match" : `/login?next=${encodeURIComponent("/?tab=match")}`}
+            href={user ? "/" : "/login"}
             className="inline-flex items-center rounded-md bg-crimson-500 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-crimson-600 sm:text-sm"
           >
-            Match
+            {user ? "Start swiping" : "Join CineMatch"}
           </Link>
+
           <UserMenu userEmail={user?.email ?? null} displayName={user?.displayName ?? null} />
+
           <a
             href="https://github.com/prashantkoirala465/cinematch"
             target="_blank"

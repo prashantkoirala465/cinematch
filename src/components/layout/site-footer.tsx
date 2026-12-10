@@ -8,7 +8,8 @@ export function SiteFooter() {
         <div className="flex flex-col gap-2">
           <Wordmark />
           <p className="max-w-sm text-sm text-ink-600">
-            Swipe solo or match with someone on tonight&apos;s film.
+            Swipe through people who love the same films. Match, compare shelves, settle movie
+            night.
           </p>
         </div>
 
