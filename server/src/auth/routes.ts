@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
 import { query } from "../db.js";
+import { config } from "../config.js";
 import { HttpError } from "../errors.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import {
@@ -56,7 +57,7 @@ async function ensureUserGraphNode(user: SessionUser) {
 export async function registerAuthRoutes(app: FastifyInstance) {
   app.post(
     "/auth/register",
-    { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    { config: { rateLimit: { max: config.authRateLimitMax, timeWindow: "1 minute" } } },
     async (request, reply) => {
       const parsed = registerSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -70,14 +71,23 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       }
 
       const passwordHash = await hashPassword(password);
-      const inserted = await query<UserRow>(
-        `insert into users (email, password_hash, display_name)
-         values ($1, $2, $3)
-         returning id, email, display_name`,
-        [email, passwordHash, displayNameFrom(email, parsed.data.displayName)],
-      );
+      let row: UserRow | undefined;
 
-      const row = inserted.rows[0];
+      try {
+        const inserted = await query<UserRow>(
+          `insert into users (email, password_hash, display_name)
+           values ($1, $2, $3)
+           returning id, email, display_name`,
+          [email, passwordHash, displayNameFrom(email, parsed.data.displayName)],
+        );
+        row = inserted.rows[0];
+      } catch (error) {
+        if ((error as { code?: string }).code === "23505") {
+          throw new HttpError(409, "An account with that email already exists.");
+        }
+        throw error;
+      }
+
       if (!row) throw new HttpError(500, "Could not create the account.");
 
       const user = toSessionUser(row);
@@ -92,7 +102,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
   app.post(
     "/auth/login",
-    { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
+    { config: { rateLimit: { max: config.authRateLimitMax * 2, timeWindow: "1 minute" } } },
     async (request, reply) => {
       const parsed = loginSchema.safeParse(request.body);
       if (!parsed.success) {

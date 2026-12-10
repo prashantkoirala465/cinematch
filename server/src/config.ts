@@ -6,6 +6,8 @@ try {
 }
 
 const port = Number(process.env.PORT ?? 4000);
+const isProduction = process.env.NODE_ENV === "production";
+const authRateLimitMax = Number(process.env.AUTH_RATE_LIMIT_MAX ?? (isProduction ? 10 : 50));
 
 export const config = {
   port: Number.isFinite(port) && port > 0 ? port : 4000,
@@ -18,6 +20,8 @@ export const config = {
     .filter(Boolean),
   sessionCookieName: "cinematch_session",
   sessionTtlDays: 30,
-  secureCookies: process.env.NODE_ENV === "production",
-  isProduction: process.env.NODE_ENV === "production",
+  authRateLimitMax:
+    Number.isFinite(authRateLimitMax) && authRateLimitMax > 0 ? authRateLimitMax : 10,
+  secureCookies: isProduction,
+  isProduction,
 };
