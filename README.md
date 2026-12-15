@@ -206,6 +206,11 @@ The product roadmap lives in [`docs/PRODUCT_PLAN.md`](docs/PRODUCT_PLAN.md).
 See [CONTRIBUTING.md](CONTRIBUTING.md). Commits follow Conventional Commits and
 `main` is protected by the verification pipeline.
 
+## About this project
+
+This project was built as part of the **Agentic Development** class project
+taught by [Rojan Rajbhandari](https://github.com/rrojan).
+
 ## Attribution
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
