@@ -1,6 +1,6 @@
 # 0002 — Deck state in a pure reducer
 
-- **Status:** Accepted
+- **Status:** Superseded by [0005](0005-people-matching.md)
 - **Date:** 2026-12-08
 
 ## Context
@@ -21,6 +21,10 @@ Model the deck as a pure reducer in `src/features/deck/deck-reducer.ts`:
 The card owns its exit animation and calls `onExitComplete` when the animation
 finishes, so the state transition and the visual transition stay in sync without
 a global animation library.
+
+> **Superseded:** the film deck is now only the onboarding step. The home deck
+> became a people deck in ADR 0005, and the reducer was removed with the room
+> model. The reasoning below still applies to the onboarding film cards.
 
 ## Consequences
 

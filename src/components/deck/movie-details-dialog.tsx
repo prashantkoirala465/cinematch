@@ -1,6 +1,7 @@
 "use client";
 
-import { X } from "lucide-react";
+import { ArrowUpRight, Star, X } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
@@ -40,7 +41,7 @@ export function MovieDetailsDialog({ movie, onClose }: MovieDetailsDialogProps) 
         type="button"
         aria-label="Close details"
         onClick={onClose}
-        className="absolute inset-0 bg-ink-950/80 backdrop-blur-sm"
+        className="absolute inset-0 bg-ink-950/60 backdrop-blur-xs"
         tabIndex={-1}
       />
 
@@ -48,65 +49,89 @@ export function MovieDetailsDialog({ movie, onClose }: MovieDetailsDialogProps) 
         role="dialog"
         aria-modal="true"
         aria-labelledby="movie-dialog-title"
-        className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-mist-100/10 bg-ink-900 p-6 shadow-[var(--shadow-card)]"
+        className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-white shadow-2xl"
       >
-        <button
-          ref={closeRef}
-          type="button"
-          onClick={onClose}
-          className="absolute top-4 right-4 grid size-9 place-items-center rounded-full text-mist-400 transition-colors hover:bg-mist-100/10 hover:text-mist-100"
-          aria-label="Close details"
-        >
-          <X className="size-4.5" aria-hidden="true" />
-        </button>
+        <div className="relative h-40 w-full bg-ink-950">
+          {movie.backdropUrl ? (
+            <Image
+              src={movie.backdropUrl}
+              alt=""
+              fill
+              sizes="(max-width: 640px) 100vw, 32rem"
+              className="object-cover opacity-80"
+            />
+          ) : (
+            <Poster
+              src={movie.posterUrl}
+              title={movie.title}
+              sizes="32rem"
+              className="scale-110 opacity-40 blur-md"
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-ink-950/85 via-ink-950/25 to-transparent" />
 
-        <div className="flex gap-4 pr-8">
-          <div className="relative h-36 w-24 shrink-0 overflow-hidden rounded-xl bg-ink-800">
-            <Poster src={movie.posterUrl} title={movie.title} sizes="6rem" />
-          </div>
-
-          <div className="min-w-0">
-            <h2 id="movie-dialog-title" className="font-display text-2xl leading-tight">
-              {movie.title}
-            </h2>
-            <p className="mt-1 text-xs text-mist-400">
-              {movie.year ?? "TBA"} · {movie.language} · {movie.rating.toFixed(1)}/10
-            </p>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {movie.genres.map((genre) => (
-                <span
-                  key={genre}
-                  className="rounded-full border border-mist-100/10 px-2.5 py-1 text-[11px] text-mist-300"
-                >
-                  {genre}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <p className="mt-5 text-sm leading-relaxed text-mist-300">
-          {movie.overview || "No synopsis available for this title yet."}
-        </p>
-
-        <p className="mt-4 text-xs text-mist-500">
-          Based on {movie.voteCount.toLocaleString("en-US")} TMDB ratings.
-        </p>
-
-        <div className="mt-6 flex flex-wrap gap-2">
-          <Link
-            href={`/movie/${movie.id}`}
-            className="inline-flex h-10 items-center rounded-full bg-ember-500 px-5 text-sm font-medium text-ink-950 transition-colors hover:bg-ember-400"
-          >
-            Full details
-          </Link>
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
-            className="inline-flex h-10 items-center rounded-full border border-mist-100/15 px-5 text-sm text-mist-200 transition-colors hover:bg-mist-100/5"
+            className="absolute top-3 right-3 grid size-8 cursor-pointer place-items-center rounded-md bg-white/90 text-ink-950 transition-colors hover:bg-white"
+            aria-label="Close details"
           >
-            Back to swiping
+            <X className="size-4" aria-hidden="true" />
           </button>
+        </div>
+
+        <div className="px-6 pb-6">
+          <div className="relative -mt-12 flex items-end gap-4">
+            <div className="relative h-32 w-22 shrink-0 overflow-hidden rounded-lg border-2 border-white bg-ink-950 shadow-md">
+              <Poster src={movie.posterUrl} title={movie.title} sizes="6rem" />
+            </div>
+
+            <div className="min-w-0 pb-0.5">
+              <h2 id="movie-dialog-title" className="text-xl leading-tight font-bold text-ink-950">
+                {movie.title}
+              </h2>
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-600">
+                <span>{movie.year ?? "TBA"}</span>
+                <span>·</span>
+                <span>{movie.language}</span>
+                <span>·</span>
+                <span className="inline-flex items-center gap-1 font-semibold text-ink-950">
+                  <Star className="size-3.5 fill-star-500 text-star-500" aria-hidden="true" />
+                  {movie.rating.toFixed(1)}
+                </span>
+              </p>
+            </div>
+          </div>
+
+          {movie.genres.length > 0 ? (
+            <p className="mt-4 text-xs font-medium text-ink-600">{movie.genres.join(" · ")}</p>
+          ) : null}
+
+          <p className="mt-3 text-sm leading-relaxed text-ink-800">
+            {movie.overview || "No synopsis available for this title yet."}
+          </p>
+
+          <p className="mt-3 text-xs text-ink-400">
+            {movie.voteCount.toLocaleString("en-US")} TMDB ratings
+          </p>
+
+          <div className="mt-6 flex flex-wrap gap-2.5">
+            <Link
+              href={`/movie/${movie.id}`}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-crimson-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-crimson-600"
+            >
+              Cast &amp; streaming
+              <ArrowUpRight className="size-4" aria-hidden="true" />
+            </Link>
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-10 cursor-pointer items-center rounded-lg border border-border bg-white px-4 text-sm font-medium text-ink-950 transition-colors hover:bg-surface"
+            >
+              Back to deck
+            </button>
+          </div>
         </div>
       </div>
     </div>

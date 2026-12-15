@@ -9,9 +9,18 @@ const envSchema = z.object({
   TMDB_REGION: z.string().length(2, "TMDB_REGION must be a two-letter country code").default("US"),
   TMDB_LANGUAGE: z.string().min(2).default("en-US"),
   SITE_URL: z.string().url().default("http://localhost:3000"),
+  API_URL: z.string().url().default("http://localhost:4000"),
 });
 
-const parsed = envSchema.safeParse(process.env);
+const parsed = envSchema.safeParse({
+  TMDB_ACCESS_TOKEN: process.env.TMDB_ACCESS_TOKEN || undefined,
+  TMDB_API_BASE_URL: process.env.TMDB_API_BASE_URL || undefined,
+  TMDB_IMAGE_BASE_URL: process.env.TMDB_IMAGE_BASE_URL || undefined,
+  TMDB_REGION: process.env.TMDB_REGION || undefined,
+  TMDB_LANGUAGE: process.env.TMDB_LANGUAGE || undefined,
+  SITE_URL: process.env.SITE_URL || undefined,
+  API_URL: process.env.API_URL || undefined,
+});
 
 if (!parsed.success) {
   throw new Error(`Invalid environment configuration: ${parsed.error.message}`);

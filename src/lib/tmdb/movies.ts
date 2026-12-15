@@ -4,14 +4,28 @@ import { env, isTmdbConfigured } from "@/lib/env";
 
 import { tmdbRequest } from "./client";
 import { TmdbError } from "./errors";
-import { findFixtureMovie } from "./fixtures";
+import { findFixtureMovie, fixtureMovies, toMovieSummary } from "./fixtures";
 import { genreNames } from "./genres";
 import {
   creditsSchema,
   movieDetailSchema,
+  paginatedMoviesSchema,
   videosSchema,
   watchProvidersResponseSchema,
+  type MovieSummary,
 } from "./schemas";
+
+export type CastMember = {
+  id: number;
+  name: string;
+  character: string;
+  profilePath: string | null;
+};
+
+export type WatchProviderItem = {
+  name: string;
+  logoPath: string | null;
+};
 
 /**
  * Normalised shape consumed by the UI. Keeping the mapping here means pages and
@@ -29,13 +43,17 @@ export type MovieDetailData = {
   originalLanguage: string;
   genres: string[];
   director: string | null;
+  directorProfilePath: string | null;
   cast: string[];
+  castProfiles: CastMember[];
   providers: string[];
+  providersDetailed: WatchProviderItem[];
   providerLink: string | null;
   trailerKey: string | null;
   homepage: string | null;
   posterPath: string | null;
   backdropPath: string | null;
+  recommendations: MovieSummary[];
 };
 
 const DETAIL_REVALIDATE_SECONDS = 60 * 60 * 24;
@@ -48,7 +66,7 @@ export async function getMovieDetail(id: number): Promise<MovieDetailData | null
   }
 
   try {
-    const [detail, credits, videos, providers] = await Promise.all([
+    const [detail, credits, videos, providers, recommendations] = await Promise.all([
       tmdbRequest(`/movie/${id}`, movieDetailSchema, {
         tags: [`tmdb:movie:${id}`],
         revalidate: DETAIL_REVALIDATE_SECONDS,
@@ -62,14 +80,31 @@ export async function getMovieDetail(id: number): Promise<MovieDetailData | null
       tmdbRequest(`/movie/${id}/watch/providers`, watchProvidersResponseSchema, {
         revalidate: DETAIL_REVALIDATE_SECONDS,
       }).catch(() => null),
+      tmdbRequest(`/movie/${id}/recommendations`, paginatedMoviesSchema, {
+        params: { page: 1 },
+        revalidate: DETAIL_REVALIDATE_SECONDS,
+      }).catch(() => null),
     ]);
 
     const region = providers?.results[env.TMDB_REGION];
-    const providerNames = unique(
-      [...(region?.flatrate ?? []), ...(region?.free ?? []), ...(region?.ads ?? [])].map(
-        (provider) => provider.provider_name,
-      ),
-    );
+    const allProviders = [
+      ...(region?.flatrate ?? []),
+      ...(region?.free ?? []),
+      ...(region?.ads ?? []),
+    ];
+    const providersDetailed = uniqueProviders(allProviders);
+    const providerNames = providersDetailed.map((provider) => provider.name);
+
+    const directorEntry = credits?.crew.find((member) => member.job === "Director");
+    const castProfiles: CastMember[] = (credits?.cast ?? [])
+      .toSorted((a, b) => a.order - b.order)
+      .slice(0, 8)
+      .map((member) => ({
+        id: member.id,
+        name: member.name,
+        character: member.character,
+        profilePath: member.profile_path ?? null,
+      }));
 
     return {
       id: detail.id,
@@ -82,17 +117,18 @@ export async function getMovieDetail(id: number): Promise<MovieDetailData | null
       voteCount: detail.vote_count,
       originalLanguage: detail.original_language,
       genres: detail.genres.map((genre) => genre.name),
-      director: credits?.crew.find((member) => member.job === "Director")?.name ?? null,
-      cast: (credits?.cast ?? [])
-        .toSorted((a, b) => a.order - b.order)
-        .slice(0, 5)
-        .map((member) => member.name),
+      director: directorEntry?.name ?? null,
+      directorProfilePath: directorEntry?.profile_path ?? null,
+      cast: castProfiles.slice(0, 5).map((member) => member.name),
+      castProfiles,
       providers: providerNames,
+      providersDetailed,
       providerLink: region?.link ?? null,
       trailerKey: pickTrailerKey(videos?.results ?? []),
       homepage: detail.homepage?.trim() || null,
       posterPath: detail.poster_path,
       backdropPath: detail.backdrop_path,
+      recommendations: (recommendations?.results ?? []).slice(0, 6),
     };
   } catch (error) {
     if (error instanceof TmdbError && error.isNotFound) {
@@ -107,6 +143,15 @@ function getFixtureMovieDetail(id: number): MovieDetailData | null {
   const movie = findFixtureMovie(id);
   if (!movie) return null;
 
+  const recs = fixtureMovies
+    .filter(
+      (candidate) =>
+        candidate.id !== movie.id &&
+        candidate.genreIds.some((genreId) => movie.genreIds.includes(genreId)),
+    )
+    .slice(0, 6)
+    .map(toMovieSummary);
+
   return {
     id: movie.id,
     title: movie.title,
@@ -119,13 +164,22 @@ function getFixtureMovieDetail(id: number): MovieDetailData | null {
     originalLanguage: movie.language,
     genres: genreNames(movie.genreIds),
     director: movie.director,
+    directorProfilePath: null,
     cast: movie.cast,
+    castProfiles: movie.cast.map((name, index) => ({
+      id: index + 1,
+      name,
+      character: "",
+      profilePath: null,
+    })),
     providers: movie.providers,
+    providersDetailed: movie.providers.map((name) => ({ name, logoPath: null })),
     providerLink: null,
     trailerKey: null,
     homepage: null,
     posterPath: movie.posterPath,
     backdropPath: null,
+    recommendations: recs,
   };
 }
 
@@ -141,6 +195,19 @@ function pickTrailerKey(
   return trailer?.key ?? null;
 }
 
-function unique(values: string[]): string[] {
-  return [...new Set(values)];
+function uniqueProviders(
+  items: { provider_name: string; logo_path?: string | null }[],
+): WatchProviderItem[] {
+  const seen = new Map<string, WatchProviderItem>();
+
+  for (const item of items) {
+    if (!seen.has(item.provider_name)) {
+      seen.set(item.provider_name, {
+        name: item.provider_name,
+        logoPath: item.logo_path ?? null,
+      });
+    }
+  }
+
+  return [...seen.values()];
 }

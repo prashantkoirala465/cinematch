@@ -1,26 +1,27 @@
+import { TmdbLogo } from "../brand/cinema-vectors";
 import { Wordmark } from "./wordmark";
 
 export function SiteFooter() {
   return (
-    <footer className="mt-24 border-t border-mist-100/5">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 py-10 sm:px-8 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-col gap-3">
+    <footer className="border-t border-border bg-white">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-2">
           <Wordmark />
-          <p className="max-w-sm text-sm text-mist-500">
-            Swipe through films, keep a shortlist, and settle movie night without the forty-minute
-            argument.
+          <p className="max-w-sm text-sm text-ink-600">
+            Swipe through people who love the same films. Match, compare shelves, settle movie
+            night.
           </p>
         </div>
 
-        <div className="flex flex-col gap-2 text-xs leading-relaxed text-mist-500 md:max-w-sm md:text-right">
+        <div className="flex flex-col gap-1.5 text-xs leading-relaxed text-ink-400 md:items-end md:text-right">
+          <div className="flex items-center gap-2 text-ink-600">
+            <TmdbLogo />
+          </div>
           <p>
             This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming
-            availability is provided by JustWatch.
+            availability provided by JustWatch.
           </p>
-          <p>
-            © {new Date().getFullYear()} CineMatch. Posters and metadata remain the property of
-            their respective rights holders.
-          </p>
+          <p>© {new Date().getFullYear()} CineMatch.</p>
         </div>
       </div>
     </footer>

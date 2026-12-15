@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Serif, Inter } from "next/font/google";
+import { Inter } from "next/font/google";
 
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
@@ -9,40 +9,33 @@ import "./globals.css";
 
 const inter = Inter({
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-inter",
-  display: "swap",
-});
-
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-instrument-serif",
   display: "swap",
 });
 
 export const metadata: Metadata = {
   metadataBase: new URL(env.SITE_URL),
   title: {
-    default: "CineMatch — Swipe your way to movie night",
+    default: "CineMatch — Meet people through your film taste",
     template: "%s · CineMatch",
   },
   description:
-    "A swipe-to-match movie discovery app. Build a taste profile, find films you actually want to watch, and settle movie night in minutes.",
+    "Build a profile from the films you love, swipe through people with similar taste, and match on what to watch together.",
   applicationName: "CineMatch",
-  keywords: ["movies", "movie night", "film discovery", "watchlist", "TMDB"],
+  keywords: ["movies", "film matching", "movie dating", "film discovery", "TMDB"],
   openGraph: {
     type: "website",
     siteName: "CineMatch",
-    title: "CineMatch — Swipe your way to movie night",
+    title: "CineMatch — Meet people through your film taste",
     description:
-      "Swipe through films, build a taste profile, and find something everyone actually wants to watch.",
+      "Build a profile from the films you love, swipe through people with similar taste, and match on what to watch together.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "CineMatch — Swipe your way to movie night",
+    title: "CineMatch — Meet people through your film taste",
     description:
-      "Swipe through films, build a taste profile, and find something everyone actually wants to watch.",
+      "Build a profile from the films you love, swipe through people with similar taste, and match on what to watch together.",
   },
   robots: {
     index: true,
@@ -51,17 +44,17 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b0b0d",
-  colorScheme: "dark",
+  themeColor: "#ffffff",
+  colorScheme: "light",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${instrumentSerif.variable}`}>
-      <body className="grain flex min-h-dvh flex-col">
+    <html lang="en" className={inter.variable}>
+      <body className="flex min-h-dvh flex-col">
         <a
           href="#main"
-          className="sr-only rounded-full bg-ember-500 px-4 py-2 text-sm font-medium text-ink-950 focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-60"
+          className="sr-only rounded-md bg-crimson-500 px-4 py-2 text-sm font-medium text-white focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-60"
         >
           Skip to content
         </a>
